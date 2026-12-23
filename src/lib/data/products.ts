@@ -1,8 +1,12 @@
 "use server"
 
 import { sdk } from "@lib/config"
-import { PRICE_SORT_CHUNK, PRODUCT_LIMIT } from "@lib/util/pagination"
-import { sortProducts } from "@lib/util/sort-products"
+import {
+  PRICE_SORT_CHUNK,
+  PRICE_SORT_FETCH_CAP,
+  PRODUCT_LIMIT,
+} from "@lib/util/pagination"
+import { normalizeSort, sortProducts } from "@lib/util/sort-products"
 import { HttpTypes } from "@medusajs/types"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 import { getAuthHeaders, getCacheOptions } from "./cookies"
@@ -88,9 +92,11 @@ export const listProducts = async ({
 
 /**
  * Returns one page of products (page is 1-based).
- * - sortBy "created_at": a single backend request, newest first, paginated by the backend.
- * - any other sort (price): interim path that fetches the first PRICE_SORT_CHUNK products,
- *   sorts them in memory and slices the requested page.
+ * - created_at is paginated by the backend (newest first, one request).
+ * - Price sorts fetch up to PRICE_SORT_FETCH_CAP products in chunks of
+ *   PRICE_SORT_CHUNK because the backend cannot order by price, sort them in
+ *   memory, and slice the requested page. Beyond the cap the listing is limited
+ *   (documented in the README, EPMCDMETST-82060).
  * nextPage is a page number, or null when there is no further page.
  */
 export const listProductsWithSort = async ({
@@ -108,10 +114,11 @@ export const listProductsWithSort = async ({
   nextPage: number | null
   queryParams?: HttpTypes.FindParams & HttpTypes.StoreProductParams
 }> => {
+  const sort = normalizeSort(sortBy)
   const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1
   const limit = queryParams?.limit || PRODUCT_LIMIT
 
-  if (sortBy === "created_at") {
+  if (sort === "created_at") {
     const { response, nextPage } = await listProducts({
       pageParam: safePage,
       queryParams: { ...queryParams, limit, order: "-created_at" },
@@ -121,34 +128,46 @@ export const listProductsWithSort = async ({
     return { response, nextPage, queryParams }
   }
 
-  // INTERIM: only the first PRICE_SORT_CHUNK (100) products are sorted in memory.
-  // Removed in PR 3 (EPMCDMETST-82059).
-  const {
-    response: { products, count },
-  } = await listProducts({
+  // Never send an order to the backend for price sorts.
+  const { order: _order, ...queryWithoutOrder } = queryParams ?? {}
+  const chunkQuery = { ...queryWithoutOrder, limit: PRICE_SORT_CHUNK }
+
+  const first = await listProducts({
     pageParam: 1,
-    queryParams: {
-      ...queryParams,
-      limit: PRICE_SORT_CHUNK,
-    },
+    queryParams: chunkQuery,
     countryCode,
   })
 
-  const sortedProducts = sortProducts(products, sortBy)
+  const count = first.response.count
 
-  const paginatedProducts = sortedProducts.slice(
-    (safePage - 1) * limit,
-    safePage * limit
-  )
+  if (!count) {
+    return { response: { products: [], count: 0 }, nextPage: null, queryParams }
+  }
 
-  const nextPage = count > safePage * limit ? safePage + 1 : null
+  const target = Math.min(count, PRICE_SORT_FETCH_CAP)
+  const chunks = Math.ceil(target / PRICE_SORT_CHUNK)
+  let all = first.response.products
+
+  if (chunks > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: chunks - 1 }, (_, i) =>
+        listProducts({
+          pageParam: i + 2,
+          queryParams: chunkQuery,
+          countryCode,
+        })
+      )
+    )
+
+    all = all.concat(...rest.map((r) => r.response.products))
+  }
+
+  const sorted = sortProducts(all, sort)
+  const products = sorted.slice((safePage - 1) * limit, safePage * limit)
 
   return {
-    response: {
-      products: paginatedProducts,
-      count,
-    },
-    nextPage,
+    response: { products, count },
+    nextPage: safePage * limit < target ? safePage + 1 : null,
     queryParams,
   }
 }

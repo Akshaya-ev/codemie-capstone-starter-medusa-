@@ -3,8 +3,17 @@ import {
   getTotalPages,
   MAX_PAGE,
   parsePage,
+  PRICE_SORT_CHUNK,
+  PRICE_SORT_FETCH_CAP,
   PRODUCT_LIMIT,
 } from "@lib/util/pagination"
+
+describe("price sort constants", () => {
+  it("PRICE_SORT_FETCH_CAP is 500 and PRICE_SORT_CHUNK is 100", () => {
+    expect(PRICE_SORT_FETCH_CAP).toBe(500)
+    expect(PRICE_SORT_CHUNK).toBe(100)
+  })
+})
 
 describe("PRODUCT_LIMIT", () => {
   it("equals 12", () => {

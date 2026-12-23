@@ -6,8 +6,11 @@ export const PRODUCT_LIMIT = 12
 // Internal guard against absurd page numbers.
 export const MAX_PAGE = 10_000
 
-// Number of products the interim price-sort path fetches; replaced in PR 3.
+// Size of each backend request used by price sorts.
 export const PRICE_SORT_CHUNK = 100
+
+// Assumption A6: the most products a price-sorted listing considers; one constant.
+export const PRICE_SORT_FETCH_CAP = 500
 
 /**
  * Parses a raw `page` search param into a valid page number (>= 1).

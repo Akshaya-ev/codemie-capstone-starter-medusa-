@@ -131,3 +131,37 @@ Scenario types: happy path, negative (invalid input, missing region), and bounda
 - Category and collection paging: skipped (data does not exist yet).
 - The price-sort path is covered only as the interim behaviour, including its 100-product limit.
 - The keyboard and ARIA problems of the existing controls are a documented known limitation (D2); tests click the controls.
+
+---
+
+# PR 3: sorting tests
+
+## Results (2026-12-23, Node v26.12.0)
+
+| Check | Result |
+|---|---|
+| `yarn test` | **8 files, 148 tests, all passed**, exit 0 (23.7 s). |
+| `tsc --noEmit` | **19 errors, identical to the baseline** (0 new, 0 gone). |
+| Playwright `e2e/sorting.spec.ts` (Edge, `E2E_COUNTRY_CODE=de`, live backend with 130 products) | **5 passed, 1 skipped**, 3.3 min. The skipped test ("Latest Arrivals is newest first") needs `E2E_BACKEND_URL` and `E2E_PUBLISHABLE_KEY`. It was re-run on its own with both set from the environment and **passed** (1 passed, 37.6 s). |
+| `next build` | Not run for this PR. |
+
+First run of `yarn test`: 147 tests, 1 failed. The failing test ("keeps other params such as q") rendered the list with `created_at` active and then clicked "Latest Arrivals", the option that was already active, so no change event fired. This was a mistake in the generated test, not in the code. I fixed the test so the active sort is `price_asc`, and added a test that clicking the active option does not navigate. The second run passed.
+
+## Test files
+
+| File | Tests | Covers |
+|---|---|---|
+| `src/lib/util/__tests__/sort-products.test.ts` | 42 | `normalizeSort`, `isSortOption`, `getMinPrice` (0 is a price, unpriced and non-finite ignored), price asc and desc with unpriced and variant-less last, ties, determinism, no `NaN`, `created_at` ordering, unknown sort, missing ids, no mutation, new array, empty and single-item lists. |
+| `src/lib/data/__tests__/products.test.ts` | 22 | The `created_at` tests from PR 2 plus the bounded price fetch with a mocked catalogue: 130 products need 2 fetches and reach products beyond the first 100, 100 needs 1, 101 needs 2, 600 is capped at 5 fetches, page 42 of a capped listing holds the last 8, `order` is never sent for price sorts, unknown sort behaves like `created_at`, unpriced products last on both directions. |
+| `src/lib/util/__tests__/pagination.test.ts` | 33 | PR 2 tests plus the two sort constants. |
+| `src/modules/store/components/refinement-list/__tests__/refinement-list.test.tsx` | 6 | Labels and the active option, page removed when the sort changes, `q` kept, no params, and no navigation when the active option is clicked. |
+| `src/modules/store/templates/__tests__/templates-sort.test.tsx` | 24 | The store, collections and categories templates normalise `sortBy` (unknown, empty and missing become `created_at`) and `parsePage` is applied. |
+| `e2e/sorting.spec.ts` | 6 (5 pass, 1 skip, then the skipped one passed on its own) | Full walks for `price_asc` and `price_desc`, unknown sort fallback, newest-first against the backend, page reset on sort change from page 3, and the sort control on the last page. |
+
+## Gaps
+
+- The templates and refinement-list tests mock the child components, so they do not prove the rendered page. The E2E tests cover that for the store page only.
+- The category and collection pages are not covered by E2E (same data limits as PR 2).
+- Keyboard use of the sort control is not tested (documented limitation D2).
+- The time a 500-product price-sort fetch takes was not measured.
+- Generated test files were checked by their results and test names, except the one I fixed.

@@ -151,3 +151,39 @@ Design source: LLD 3.3, 3.4 (interim state) and 3.6; plan tasks #3 to #6.
 5. **Category and collection paging is not covered by a passing test.** Those two E2E tests are skipped. In this backend each category holds 1 product and there are no collections, so a second page cannot exist (82045 criterion, still unverifiable here). The seed script creates a category and a collection of 130 products, which would fix that once it is run.
 6. **`next build` was not re-run for PR 2.**
 7. **E2E country code:** the spec defaults to `us`; this backend has no `us` region, so the run used `E2E_COUNTRY_CODE=de`.
+
+---
+
+# PR 3: sorting (EPMCDMETST-82044: 82061, 82059, 82600, 82057)
+
+Branch: `feat/EPMCDMETST-82044-sorting`, stacked on `feat/EPMCDMETST-82045-pagination` (PR 2, `013fe25`), which is stacked on PR 1.
+
+## What changed
+
+| Area | Change |
+|---|---|
+| `src/lib/util/sort-products.ts` (rewritten) | Adds `SORT_OPTIONS`, `isSortOption`, `normalizeSort` and `getMinPrice`. `sortProducts` now returns a new array and never mutates its input. Products with no price, or no variants, always sort last in both price directions. Ties break on newest first, then id ascending. There is no `NaN` path, and a price of 0 counts as a price. |
+| `src/lib/data/products.ts` | `listProductsWithSort` normalises the sort (unknown or missing becomes `created_at`). Price sorts (strategy B, because the backend cannot order by price) fetch up to `PRICE_SORT_FETCH_CAP` = 500 products in chunks of 100 (chunks 2 to n in one `Promise.all`), sort in memory and slice the page. `order` is never sent to the backend for price sorts. |
+| `src/lib/util/pagination.ts` | Adds `PRICE_SORT_FETCH_CAP = 500` (assumption A6). |
+| `paginated-products.tsx` | The `order = "created_at"` block now sets `"-created_at"` (decision D5: replaced, not deleted). |
+| store, categories and collections templates | `sortBy` is normalised with `normalizeSort`, so an unknown value falls back to `created_at`. The store and collections templates gain `data-testid="sort-by-container"`. |
+| `refinement-list/index.tsx` | Changing the sort removes the `page` parameter (82061). Other parameters such as `q` are kept. |
+
+Design source: LLD 3.4 (final), 3.6 and 3.8; plan tasks #7 to #10.
+
+## Evidence from the live backend
+
+| Check | Result |
+|---|---|
+| Price sorts reach every product | Walking all 11 pages with `sortBy=price_asc` and `price_desc` gave all 130 distinct products (E2E). Before PR 3 the interim path reached 100. |
+| Order | Priced products are non-decreasing (asc) and non-increasing (desc) across pages, and no priced product follows an unpriced one (E2E). |
+| Latest Arrivals | Page 1 of the default sort has the same 12 handles, in order, as the backend's `order=-created_at` (E2E, run with the backend URL and key from the environment). Page 1 used to start at the oldest end of the first 100. |
+| Unknown sort | `?sortBy=foo` and `?sortBy=` show the same products as the default page, and "Latest Arrivals" is the active label (E2E). |
+| Sort change resets the page | From `?page=3`, choosing a sort lands on a URL without `page=` (E2E and unit test). |
+
+## Decisions and deviations to confirm
+
+1. **Price-sort strategy B with a 500-product cap.** Beyond 500 products, price-sorted listings only consider the first 500. `count` still shows the backend total, so the last pages of a very large catalogue would be empty. This is assumption A6 and is meant to be documented in the README (82060). Nothing was measured for the time a 500-product fetch takes.
+2. **Stacked base** (see PR 2). PR 3 targets PR 2's branch, and should be retargeted when PR 2 merges.
+3. **`listProductsWithSort` still takes `sortBy?: SortOptions`** and casts unknown values in tests. Callers pass already-normalised values.
+4. **The count-0 branch** also covers a missing region, because `listProducts` returns count 0 there.

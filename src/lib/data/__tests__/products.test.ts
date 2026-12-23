@@ -163,63 +163,207 @@ describe("listProductsWithSort", () => {
     })
   })
 
-  describe("price sorts (interim path)", () => {
-    // 100 products, distinct amounts 0..99 in scrambled order
-    function scrambled() {
-      const products = makeProducts(100)
-      return products
-        .map((_, k) => products[(k * 37) % 100])
-        .reverse() as HttpTypes.StoreProduct[]
+  describe("price sorts (bounded fetch)", () => {
+    // Amounts equal the product index 0..total-1, served in scrambled order.
+    // 37 is coprime with every total used below, so this is a permutation.
+    function scrambled(total: number) {
+      const products = makeProducts(total)
+      return products.map((_, k) => products[(k * 37) % total])
+    }
+
+    function serve(all: HttpTypes.StoreProduct[]) {
+      fetchMock.mockImplementation(async (_url, opts) => {
+        const q = (opts as { query: Record<string, number> }).query
+        return {
+          products: all.slice(q.offset, q.offset + q.limit),
+          count: all.length,
+        }
+      })
     }
 
     function amount(p: HttpTypes.StoreProduct) {
       return p.variants?.[0]?.calculated_price?.calculated_amount
     }
 
-    it("price_asc page 2 returns items 12..23 of the ascending sort", async () => {
-      mockFetch(scrambled(), 130)
+    function queries() {
+      return fetchMock.mock.calls.map(
+        (c) => (c[1] as { query: Record<string, unknown> }).query
+      )
+    }
+
+    const range = (from: number, to: number) =>
+      Array.from({ length: to - from }, (_, k) => from + k)
+
+    it("count 130, price_asc page 1 reaches products beyond the first 100", async () => {
+      serve(scrambled(130))
       const result = await listProductsWithSort({
-        page: 2,
+        page: 1,
         sortBy: "price_asc",
         countryCode: "us",
       })
-      expect(fetchMock).toHaveBeenCalledTimes(1)
-      expect(lastQuery().limit).toBe(100)
-      expect(lastQuery().offset).toBe(0)
-      expect(result.response.products.map(amount)).toEqual(
-        Array.from({ length: 12 }, (_, k) => 12 + k)
-      )
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(queries().map((q) => [q.offset, q.limit])).toEqual([
+        [0, 100],
+        [100, 100],
+      ])
+      expect(result.response.products.map(amount)).toEqual(range(0, 12))
       expect(result.response.count).toBe(130)
-      expect(result.nextPage).toBe(3)
+      expect(result.nextPage).toBe(2)
     })
 
-    it("price_desc page 1 starts with the highest", async () => {
-      mockFetch(scrambled(), 130)
+    it("count 130, last page and price_desc ends", async () => {
+      serve(scrambled(130))
+      const asc = await listProductsWithSort({
+        page: 11,
+        sortBy: "price_asc",
+        countryCode: "us",
+      })
+      expect(asc.response.products.map(amount)).toEqual(range(120, 130))
+      expect(asc.nextPage).toBeNull()
+
+      const descFirst = await listProductsWithSort({
+        page: 1,
+        sortBy: "price_desc",
+        countryCode: "us",
+      })
+      expect(amount(descFirst.response.products[0])).toBe(129)
+      expect(descFirst.response.products.map(amount)).toEqual(
+        range(118, 130).reverse()
+      )
+
+      const descLast = await listProductsWithSort({
+        page: 11,
+        sortBy: "price_desc",
+        countryCode: "us",
+      })
+      expect(descLast.response.products.map(amount)).toEqual(
+        range(0, 10).reverse()
+      )
+      expect(descLast.nextPage).toBeNull()
+    })
+
+    it.each([
+      [100, 1],
+      [101, 2],
+      [12, 1],
+    ])("count %i makes %i fetch(es)", async (total, fetches) => {
+      serve(scrambled(total))
+      await listProductsWithSort({
+        page: 1,
+        sortBy: "price_asc",
+        countryCode: "us",
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(fetches)
+    })
+
+    it("count 0 makes one fetch and returns an empty result", async () => {
+      serve([])
       const result = await listProductsWithSort({
         page: 1,
         sortBy: "price_desc",
         countryCode: "us",
       })
       expect(fetchMock).toHaveBeenCalledTimes(1)
-      expect(amount(result.response.products[0])).toBe(99)
+      expect(result.response.products).toEqual([])
+      expect(result.response.count).toBe(0)
+      expect(result.nextPage).toBeNull()
     })
 
-    it("only the first 100 products are reachable (documented interim limit)", async () => {
-      mockFetch(scrambled(), 130)
-      const page9 = await listProductsWithSort({
-        page: 9,
-        sortBy: "price_asc",
-        countryCode: "us",
-      })
-      expect(page9.response.products).toHaveLength(4)
+    it("count 600 is capped at 500 products but reports the true count", async () => {
+      serve(scrambled(600))
 
-      mockFetch(scrambled(), 130)
-      const page10 = await listProductsWithSort({
-        page: 10,
+      const page41 = await listProductsWithSort({
+        page: 41,
         sortBy: "price_asc",
         countryCode: "us",
       })
-      expect(page10.response.products).toHaveLength(0)
+      expect(fetchMock).toHaveBeenCalledTimes(5)
+      expect(queries().map((q) => q.offset)).toEqual([0, 100, 200, 300, 400])
+      expect(page41.response.count).toBe(600)
+      expect(page41.response.products).toHaveLength(12)
+      expect(page41.nextPage).toBe(42)
+
+      const page42 = await listProductsWithSort({
+        page: 42,
+        sortBy: "price_asc",
+        countryCode: "us",
+      })
+      expect(page42.response.products).toHaveLength(8)
+      expect(page42.response.count).toBe(600)
+      expect(page42.nextPage).toBeNull()
+
+      const page43 = await listProductsWithSort({
+        page: 43,
+        sortBy: "price_asc",
+        countryCode: "us",
+      })
+      expect(page43.response.products).toHaveLength(0)
+      expect(page43.nextPage).toBeNull()
+    })
+
+    it("never sends an order for price sorts", async () => {
+      serve(scrambled(130))
+      for (const sortBy of ["price_asc", "price_desc"] as const) {
+        vi.clearAllMocks()
+        serve(scrambled(130))
+        await listProductsWithSort({
+          page: 1,
+          queryParams: { order: "created_at" },
+          sortBy,
+          countryCode: "us",
+        })
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        for (const q of queries()) {
+          expect(q).not.toHaveProperty("order")
+        }
+      }
+    })
+
+    it("an unknown sortBy behaves like created_at", async () => {
+      mockFetch(makeProducts(12), 130)
+      await listProductsWithSort({
+        page: 1,
+        sortBy: "foo" as unknown as "created_at",
+        countryCode: "us",
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(lastQuery().order).toBe("-created_at")
+    })
+
+    it("unpriced and variant-less products come last in both directions", async () => {
+      const all = scrambled(130).map((p) => {
+        const index = Number(p.id!.replace("prod_", ""))
+        if (index < 125) return p
+        // 125 and 126 have no variants, 127..129 have an unpriced variant
+        return {
+          ...p,
+          variants: index < 127 ? [] : [{ calculated_price: {} }],
+        } as unknown as HttpTypes.StoreProduct
+      })
+      const unpriced = ["prod_125", "prod_126", "prod_127", "prod_128", "prod_129"]
+      serve(all)
+
+      for (const sortBy of ["price_asc", "price_desc"] as const) {
+        const result = await listProductsWithSort({
+          page: 11,
+          sortBy,
+          countryCode: "us",
+        })
+        const tail = result.response.products.slice(-5).map((p) => p.id)
+        expect([...tail].sort()).toEqual(unpriced)
+      }
+    })
+
+    it("fetches chunks 2..n in one Promise.all after the first request", async () => {
+      serve(scrambled(350))
+      await listProductsWithSort({
+        page: 1,
+        sortBy: "price_asc",
+        countryCode: "us",
+      })
+      expect(fetchMock).toHaveBeenCalledTimes(4)
+      expect(queries().map((q) => q.offset)).toEqual([0, 100, 200, 300])
+      expect(queries().every((q) => q.limit === 100)).toBe(true)
     })
   })
 

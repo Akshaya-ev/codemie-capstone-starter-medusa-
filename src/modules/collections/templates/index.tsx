@@ -1,9 +1,9 @@
 import { Suspense } from "react"
 
 import { parsePage } from "@lib/util/pagination"
+import { normalizeSort } from "@lib/util/sort-products"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 import PaginatedProducts from "@modules/store/templates/paginated-products"
 import { HttpTypes } from "@medusajs/types"
 
@@ -13,17 +13,17 @@ export default function CollectionTemplate({
   page,
   countryCode,
 }: {
-  sortBy?: SortOptions
+  sortBy?: string
   collection: HttpTypes.StoreCollection
   page?: string
   countryCode: string
 }) {
   const pageNumber = parsePage(page)
-  const sort = sortBy || "created_at"
+  const sort = normalizeSort(sortBy)
 
   return (
     <div className="flex flex-col small:flex-row small:items-start py-6 content-container">
-      <RefinementList sortBy={sort} />
+      <RefinementList sortBy={sort} data-testid="sort-by-container" />
       <div className="w-full">
         <div className="mb-8 text-2xl-semi">
           <h1>{collection.title}</h1>

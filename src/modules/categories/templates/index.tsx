@@ -2,10 +2,10 @@ import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
 import { parsePage } from "@lib/util/pagination"
+import { normalizeSort } from "@lib/util/sort-products"
 import InteractiveLink from "@modules/common/components/interactive-link"
 import SkeletonProductGrid from "@modules/skeletons/templates/skeleton-product-grid"
 import RefinementList from "@modules/store/components/refinement-list"
-import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
 import PaginatedProducts from "@modules/store/templates/paginated-products"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { HttpTypes } from "@medusajs/types"
@@ -17,12 +17,12 @@ export default function CategoryTemplate({
   countryCode,
 }: {
   category: HttpTypes.StoreProductCategory
-  sortBy?: SortOptions
+  sortBy?: string
   page?: string
   countryCode: string
 }) {
   const pageNumber = parsePage(page)
-  const sort = sortBy || "created_at"
+  const sort = normalizeSort(sortBy)
 
   if (!category || !countryCode) notFound()
 
