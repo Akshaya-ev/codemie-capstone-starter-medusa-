@@ -239,3 +239,25 @@ Design source: LLD 3.1, 3.2, 3.4 (`cacheMode`), 3.5, 3.7 and 3.8; plan tasks #11
 6. **Search results reuse the existing `Pagination` component**, so its known keyboard and ARIA limitation (D2) applies to them as well. The E2E tests click the controls.
 7. **The checkout pages were not checked** for the search box.
 8. **`next build` was not run for this PR.**
+
+---
+
+# PR 5: README (EPMCDMETST-82058, 82060, 82054 and the 82498 results)
+
+Branch: `docs/EPMCDMETST-82599-readme`, stacked on `feat/EPMCDMETST-82046-product-search` (PR 4, `f447d7c`). Documentation only: `README.md` gains one section, with 131 lines added and none changed or removed. No source, test or configuration file is touched.
+
+| Jira | Content in the README |
+|---|---|
+| 82058 | Backend prerequisites (`MEDUSA_BACKEND_URL`, the publishable key and that `pk_test` is a placeholder, the default region), page size 12, invalid page gives page 1, a page past the end gives the last page, how to run the seed script, tested versions. |
+| 82060 | The three sort options, the unknown-sort fallback, how price sorting works and its 500-product limit, unpriced products last, the backend version it was verified on. |
+| 82054 | The search route and the 100-character limit, the test commands, the environment variable names used by the end-to-end tests (names only, no values). |
+| 82498 | The five backend checks as a results table, with the backend and Node versions. The README is where 82498 says to record them. |
+
+Wording I chose and you should check:
+- The README says the seed script `scripts/seed-products.mjs` has **not been run against a backend**, only its dry run and argument checks. The 130 products used for testing were loaded by a separate script that is not in this repository.
+- The README says it is not established whether the backend searches product handles. My only check used a hyphenated fragment, so the hyphen may explain the empty result.
+- Price-sorted listings are limited to 500 products, and the time a 500-product fetch takes was not measured.
+- No approved Node version exists. The README records only the version used (v26.12.0).
+- Jira 82498 asks for the backend at port 9000. The results in the README were taken on port 9001, because port 9000 was occupied on the test machine. The README says so.
+
+The 82498 results are read-only checks that I ran once, in one session, against Medusa 2.18.0. They are not re-run for this PR.

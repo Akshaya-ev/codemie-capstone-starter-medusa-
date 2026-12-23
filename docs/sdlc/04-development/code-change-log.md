@@ -242,3 +242,30 @@ Branch: `feat/EPMCDMETST-82046-product-search`, stacked on `feat/EPMCDMETST-8204
 - The nav input is not pre-filled from the URL.
 - No `next build` run, so the production build behaviour of `cacheMode: "no-store"` together with the cache tags is not confirmed. In development no warning appeared.
 - The nav now carries an extra row on every page that uses it. I checked four pages at two widths only.
+
+---
+
+# PR 5: README (EPMCDMETST-82599 docs)
+
+Branch: `docs/EPMCDMETST-82599-readme`, stacked on `feat/EPMCDMETST-82046-product-search` (`f447d7c`). Date: 2026-12-23.
+
+| File | Change |
+|---|---|
+| `README.md` | Modified. One new section, "Product discovery: pagination, sorting and search", inserted before "Payment integrations". +131 / -0 lines. |
+| `docs/sdlc/04-development/*.md` | Modified. This PR 5 note. |
+
+## Verification
+
+- This PR changes documentation only, so I did not re-run `yarn test`, `tsc` or Playwright. The last full runs were on PR 4's commit, which this branch contains unchanged.
+- The README text was checked for secret-like strings (`pk_d`, `JWT_SECRET=`, `COOKIE_SECRET=`, `PGPASSWORD=`, `postgres://`): none found.
+- I did not render the README in GitHub. The section uses plain Markdown tables and code blocks.
+
+## How it was made
+
+Written directly by me from the verified results of the earlier steps (the 82498 checks, the test runs and the source files), not through `codemie-claude`. Two of my own draft sentences were corrected before inserting them, because they said more than I had verified (the handle search and the seed script).
+
+## Risks and open items
+
+- The README states the verified results for one backend version (2.18.0) on one machine.
+- The environment variable table lists names only. The values of the publishable key and the admin credentials are not in the README or any file in this repository.
+- The README keeps the existing deprecation banner and the generic starter text, which still say the backend runs on port 9000.
