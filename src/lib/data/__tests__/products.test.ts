@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { HttpTypes } from "@medusajs/types"
 import { sdk } from "@lib/config"
-import { listProductsWithSort } from "../products"
+import { listProducts, listProductsWithSort } from "../products"
 import { getRegion } from "../regions"
 
 vi.mock("@lib/config", () => ({
@@ -380,5 +380,76 @@ describe("listProductsWithSort", () => {
     expect(result.response.products).toEqual([])
     expect(result.response.count).toBe(0)
     expect(result.nextPage).toBeNull()
+  })
+})
+
+describe("listProducts cacheMode and q", () => {
+  function options() {
+    return fetchMock.mock.calls[0][1] as {
+      cache: string
+      next: unknown
+      query: Record<string, unknown>
+    }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    getRegionMock.mockResolvedValue({
+      id: "reg_test",
+    } as unknown as HttpTypes.StoreRegion)
+    mockFetch(makeProducts(12), 25)
+  })
+
+  it("defaults to force-cache", async () => {
+    await listProducts({ countryCode: "us" })
+    expect(options().cache).toBe("force-cache")
+  })
+
+  it("passes no-store when requested", async () => {
+    await listProducts({ countryCode: "us", cacheMode: "no-store" })
+    expect(options().cache).toBe("no-store")
+  })
+
+  it("passes an explicit force-cache", async () => {
+    await listProducts({ countryCode: "us", cacheMode: "force-cache" })
+    expect(options().cache).toBe("force-cache")
+  })
+
+  it("sends q, limit and the page offset", async () => {
+    await listProducts({
+      pageParam: 1,
+      queryParams: { q: "shirt", limit: 12 },
+      countryCode: "us",
+    })
+    expect(options().query.q).toBe("shirt")
+    expect(options().query.limit).toBe(12)
+    expect(options().query.offset).toBe(0)
+
+    vi.clearAllMocks()
+    mockFetch(makeProducts(12), 25)
+    await listProducts({
+      pageParam: 3,
+      queryParams: { q: "shirt", limit: 12 },
+      countryCode: "us",
+    })
+    expect(options().query.q).toBe("shirt")
+    expect(options().query.offset).toBe(24)
+  })
+
+  it("still passes the next option in both modes", async () => {
+    await listProducts({ countryCode: "us" })
+    expect(options()).toHaveProperty("next")
+
+    vi.clearAllMocks()
+    mockFetch(makeProducts(12), 25)
+    await listProducts({ countryCode: "us", cacheMode: "no-store" })
+    expect(options()).toHaveProperty("next")
+  })
+
+  it("still requires a country code or region id", async () => {
+    await expect(listProducts({})).rejects.toThrow(
+      "Country code or region ID is required"
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

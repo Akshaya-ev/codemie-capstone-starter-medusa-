@@ -187,3 +187,55 @@ Design source: LLD 3.4 (final), 3.6 and 3.8; plan tasks #7 to #10.
 2. **Stacked base** (see PR 2). PR 3 targets PR 2's branch, and should be retargeted when PR 2 merges.
 3. **`listProductsWithSort` still takes `sortBy?: SortOptions`** and casts unknown values in tests. Callers pass already-normalised values.
 4. **The count-0 branch** also covers a missing region, because `listProducts` returns count 0 there.
+
+---
+
+# PR 4: product search (EPMCDMETST-82046: 82049, 82048, 82047, 82050, 82051)
+
+Branch: `feat/EPMCDMETST-82046-product-search`, stacked on `feat/EPMCDMETST-82044-sorting` (PR 3, `ace3363`), which is stacked on PR 2 and PR 1.
+
+## What changed
+
+| Area | Change |
+|---|---|
+| `src/lib/util/search.ts` (new) | `SEARCH_QUERY_MAX_LENGTH = 100` and `normalizeQuery`. Arrays use their first element, non-strings give `""`, whitespace runs collapse to one space, the result is truncated to 100 code points (a surrogate pair is never split) and trimmed. It never escapes or strips `%` or `_`. |
+| `src/lib/data/products.ts` | `listProducts` gains an optional `cacheMode` (`"force-cache"` by default, or `"no-store"`). Every existing caller keeps the old behaviour. `listProductsWithSort` is untouched. |
+| `src/modules/layout/components/search-box/index.tsx` (new, client) | A `role="search"` form with a screen-reader label, a `type="search"` input from `@medusajs/ui` and a submit button with the `MagnifyingGlass` icon. A blank query, or a missing country code, does nothing: no navigation and no request. Otherwise it pushes `/{countryCode}/search?q=...`, built with `URLSearchParams`. |
+| `src/modules/layout/templates/nav/index.tsx` | Adds a search row under the header. The nav stays a server component. |
+| `src/modules/search/templates/` (new) | `search-results-view.tsx` is a pure view with populated, empty and error states. `search-results.tsx` is an async server component. `index.tsx` shows a prompt when the query is blank (nothing is fetched) and otherwise wraps the results in `Suspense` with a skeleton. |
+| `src/app/[countryCode]/(main)/search/page.tsx` (new) | The route. `generateMetadata` sets `robots: { index: false, follow: true }`. |
+
+`paginated-products.tsx` and the `Pagination` component are not changed (decision D1b: search uses separate components). Results use the backend's default order and have no sort control (assumption A8).
+
+How `search-results.tsx` behaves:
+- A missing region calls `notFound()`, outside the `try` block, so its thrown signal is not swallowed.
+- The product request uses `cacheMode: "no-store"`.
+- If the page is past the last page, it refetches the last page once.
+- Any failure shows the error state and logs only `{ qLength }`, never the query text.
+
+Design source: LLD 3.1, 3.2, 3.4 (`cacheMode`), 3.5, 3.7 and 3.8; plan tasks #11 to #15.
+
+## Evidence from the live backend and the browser
+
+| Check | Result |
+|---|---|
+| `GET /de/search?q=shirt` | HTTP 200, 25 results in the count, 12 product links, no error state (curl against the dev server). |
+| Search box on every checked page | Visible and inside the viewport at 360 and 1280 pixels wide on the home page, the store, a product page and the cart (E2E). |
+| Paging | Pages of 12, 12 and 1 for `shirt`, all distinct. Opening `?q=shirt&page=2` directly works, a click on page 3 works, and Back returns to page 2 (E2E). |
+| Past the end | `?q=shirt&page=99` shows the last page (E2E). |
+| No match | `zzzzqq` shows the no-results state with a link back to the catalogue (E2E). |
+| Special characters | `a&b "x" [script]` and `<script>alert(1)</script>` are shown as text. No script element appears inside the page container (E2E). |
+| Blank query | An empty input, and an input of only spaces, do not change the URL and make no request to the search route (E2E). |
+| Long query | A 150-character query is cut to 100 characters (E2E). |
+| Dev server log | The log shows `Cache skipped reason: (cache: no-store)` lines. They are informational. It has no warning or error about `no-store` combined with the cache tags, which the design flagged as a risk, and no `Search request failed` line. |
+
+## Decisions and deviations to confirm
+
+1. **Search E2E (82051) was on hold in Jira until OQ-F.** It is built on assumption A4 (Playwright against a real local backend), which has not been formally approved. It was written because you asked for all remaining PRs. Please confirm A4.
+2. **Stacked base.** PR 4 targets PR 3's branch, and should be retargeted when PR 1 to PR 3 merge.
+3. **`%` and `_` in the query are not escaped.** The backend treats them as SQL wildcards (S6 check). This is a documented limitation of the design, and was not tested in the browser. The README (PR 5) should say so.
+4. **The search box is not pre-filled from the URL.** After a search, the input in the nav is empty. This avoids a `Suspense` requirement around `useSearchParams`, but it is a small usability gap.
+5. **The error state for a backend failure is covered by unit tests only.** A NUL byte in `q` makes the backend return HTTP 500, but I did not drive that case through the browser.
+6. **Search results reuse the existing `Pagination` component**, so its known keyboard and ARIA limitation (D2) applies to them as well. The E2E tests click the controls.
+7. **The checkout pages were not checked** for the search box.
+8. **`next build` was not run for this PR.**

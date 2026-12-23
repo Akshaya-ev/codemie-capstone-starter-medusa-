@@ -17,11 +17,13 @@ export const listProducts = async ({
   queryParams,
   countryCode,
   regionId,
+  cacheMode = "force-cache",
 }: {
   pageParam?: number
   queryParams?: HttpTypes.FindParams & HttpTypes.StoreProductListParams
   countryCode?: string
   regionId?: string
+  cacheMode?: "force-cache" | "no-store"
 }): Promise<{
   response: { products: HttpTypes.StoreProduct[]; count: number }
   nextPage: number | null
@@ -73,7 +75,7 @@ export const listProducts = async ({
         },
         headers,
         next,
-        cache: "force-cache",
+        cache: cacheMode,
       }
     )
     .then(({ products, count }) => {

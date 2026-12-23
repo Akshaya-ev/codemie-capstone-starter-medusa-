@@ -165,3 +165,44 @@ First run of `yarn test`: 147 tests, 1 failed. The failing test ("keeps other pa
 - Keyboard use of the sort control is not tested (documented limitation D2).
 - The time a 500-product price-sort fetch takes was not measured.
 - Generated test files were checked by their results and test names, except the one I fixed.
+
+---
+
+# PR 4: search tests
+
+## Results (2026-12-23, Node v26.12.0)
+
+| Check | Result |
+|---|---|
+| `yarn test` | **11 files, 197 tests, all passed**, exit 0 (33.9 s). |
+| `tsc --noEmit` | **19 errors, identical to the baseline** (0 new, 0 gone). |
+| Playwright `e2e/search.spec.ts` (Edge, `E2E_COUNTRY_CODE=de`, live backend with 130 products) | First full run: **9 passed, 2 failed** (3.4 min). After one fix to the spec, the 2 failed tests were re-run on their own and **passed** (18.7 s). The full suite was not re-run after that fix. |
+| `next build` | Not run for this PR. |
+
+### The two failures
+Both were the "special characters are shown as text" tests. The generated test looked for `[data-testid="search-page-title"]`, but that title exists only on a populated results page. These terms match no products, so the page shows the no-results message, and the title element is not there. The product behaviour was right: the error context shows the term rendered as text ("No products found for ?<script>alert(1)</script>?."). The test was wrong. I changed it by hand to accept either the title or the no-results container, and to check that no script element appears inside the page container.
+
+### An aborted first Playwright run
+The first run ran for 5 minutes on test 1 and I stopped it. The dev server had been started before the search files existed and was still reporting `Module not found: Can't resolve '@modules/layout/components/search-box'`. I stopped the dev server and Playwright, restarted the dev server, and checked `/de/search?q=shirt` by hand (HTTP 200, 25 results) before running the suite again. That first run produced no results.
+
+## Test files
+
+| File | Tests | Covers |
+|---|---|---|
+| `src/lib/util/__tests__/search.test.ts` | part of 197 | `normalizeQuery`: valid terms, trimming, whitespace collapsing, blank and whitespace-only input, undefined, null and an empty array, an array's first element, non-strings, exactly 100, 101 and 150 characters, special characters left unescaped, `%` and `_` kept, a space exposed by truncation, emoji at the 100-code-point boundary, a 10,000-character input. |
+| `src/modules/layout/components/search-box/__tests__/search-box.test.tsx` | part of 197 | The search form, input and button; submit by form and by button; the pushed URL for a normal term and for special characters (the query parses back exactly); whitespace normalisation; blank and whitespace-only input do not navigate; a 150-character term is cut to 100; no country code means no navigation; the typed value stays. |
+| `src/modules/search/templates/__tests__/search-template.test.tsx` | part of 197 | `SearchResultsView` (populated, no pagination for one page, a markup-like term rendered as text, empty state with a catalogue link, error state with a retry link); `SearchResults` (missing region calls `notFound` and fetches nothing, first page, out-of-range page refetches the last page, count 0, a failed request logs only the query length, a failed refetch gives the error state); `SearchTemplate` (blank query shows the prompt and fetches nothing, a term renders the results component with the right props). |
+| `src/lib/data/__tests__/products.test.ts` | extended | `listProducts` `cacheMode`: default `force-cache`, `no-store`, the `q` and `limit` reach the query, offsets for pages 1 and 3, the `next` option is kept, and a missing country code and region id still throws. |
+| `e2e/search.spec.ts` | 11 | Enter in the nav search box reaches `/search?q=shirt` with a count of 25; paging gives distinct results; no matches; special characters as text (two terms); blank query does not navigate or request the search route; a 150-character query is cut to 100; opening page 2 directly, paging forward and Back; a page past the end; the search box at two viewports on four pages; the box is reachable and submits with Enter. |
+
+The file-level split of the 197 tests across the four unit files was not counted separately. The total comes from the run output.
+
+Scenario types: happy path, negative (blank, no match, failure, missing region and country code) and boundary (100 and 101 characters, emoji at the cut, page 1, last page and past the end).
+
+## Gaps
+
+- The generated test files were checked by their results and test names, not read line by line.
+- A backend failure (HTTP 500) is covered by a unit test with a mocked failing request. It was not driven through the browser.
+- `%` and `_` behaviour is not tested at the UI level.
+- The search box is not tested on the checkout pages.
+- The category and collection pagination gap from PR 2 is unchanged.
