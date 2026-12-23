@@ -120,3 +120,45 @@ chore(test): add Vitest, Testing Library and Playwright tooling
 
 Refs: EPMCDMETST-82499
 ```
+
+---
+
+# PR 2: pagination (EPMCDMETST-82045)
+
+Branch: `feat/EPMCDMETST-82045-pagination`, stacked on `chore/EPMCDMETST-82499-test-tooling` (`db48ab8`). Date of the runs: 2026-12-23.
+
+## Files
+
+| File | Change |
+|---|---|
+| `src/lib/util/pagination.ts` | Added. `PRODUCT_LIMIT`, `MAX_PAGE`, `PRICE_SORT_CHUNK`, `parsePage`, `getTotalPages`. |
+| `src/lib/data/products.ts` | Modified. `listProductsWithSort` default `page` 0 to 1, one request per page for `created_at` with `order=-created_at`, interim price path, `nextPage` is a page number. `listProducts` untouched. |
+| `src/modules/store/templates/paginated-products.tsx` | Modified. Shared `PRODUCT_LIMIT`, one refetch of the last page when the page is out of range. |
+| `src/modules/store/templates/index.tsx`, `src/modules/categories/templates/index.tsx`, `src/modules/collections/templates/index.tsx` | Modified. `parseInt(page)` replaced by `parsePage(page)`. |
+| `scripts/seed-products.mjs` | Added. Seeds 130 sample products through the Admin API (82056). |
+| `src/lib/util/__tests__/pagination.test.ts`, `src/lib/data/__tests__/products.test.ts`, `src/modules/store/templates/__tests__/paginated-products.test.tsx`, `src/lib/util/__tests__/seed-products.test.ts` | Added. 65 unit and component tests. |
+| `e2e/pagination.spec.ts` | Added. 8 Playwright tests (6 pass, 2 skip). |
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | 19 errors, identical set to the baseline |
+| `yarn test` | 5 files, 67 tests passed |
+| Playwright | 6 passed, 2 skipped (3.6 min) |
+| `seed-products.mjs --dry-run` and argument checks | As expected. Not run against the backend. |
+| `next build` | Not re-run for this PR |
+
+## How it was made
+
+`codemie-claude -p ... --allowedTools Read Write Edit --permission-mode acceptEdits`, run from the repository root with an instruction file (`.codemie/pr2-claude-prompt.md`, not committed). It reported 12 files created or edited and ran no commands. Every changed source file was read back before running anything; the test files were checked by their results and test names, not read line by line. The test runs, the type check, the seed dry-run checks and the Playwright run were run directly.
+
+The generated code contradicted one instruction I had written (`parsePage("99999")` with no `totalPages`). The tool followed the `MAX_PAGE` cap and said so; the test asserts the cap.
+
+## Risks and open items
+
+- Sorting by price still uses the interim 100-product path until PR 3 (82059). Latest Arrivals now uses the backend order `-created_at`, which the S6 checks showed is newest first.
+- `paginated-products.tsx` still contains the old `order = "created_at"` block. The data layer overrides it. PR 3 replaces it (decision D5).
+- The seed script has not been run for real. Running it here would add 130 products to the 130 already present.
+- Category and collection paging cannot be tested on this backend's data (each category has 1 product, no collections).
+- PR size is over the plan's 400-line guide; see the PR description.
