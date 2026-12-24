@@ -205,3 +205,22 @@ Scenario types: happy path, negative (blank, no match, failure, missing region a
 - `%` and `_` behaviour is not tested at the UI level.
 - The search box is not tested on the checkout pages.
 - The category and collection pagination gap from PR 2 is unchanged.
+
+---
+
+# Blank search fix: tests (2026-12-24)
+
+Run against the production build with the fix in place.
+
+| Check | Result |
+|---|---|
+| `e2e/search.spec.ts:95` (blank query) | Passed: 5 of 5 repeats, then 1 of 1 in a separate run |
+| `e2e/search.spec.ts`, full file, 3 repeats | 32 of 33 passed, 1 failed |
+| Search box unit tests | 10 of 10 passed |
+| `tsc --noEmit` | 19 errors, identical to the baseline |
+
+The pagination and sorting browser tests and the other unit tests were not re-run after this fix.
+
+## Known intermittent failure (open)
+
+"the search box is reachable and submits with Enter" (`e2e/search.spec.ts:214`) failed in 1 of 3 repeats. The URL stayed at `/de/store` and "shirt" stayed in the box. Likely cause, not proven: the test pressed Enter before React had hydrated, when a submit is a no-op. Accepted by the reviewer for now.

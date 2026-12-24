@@ -225,6 +225,7 @@ Other results worth knowing: a negative `offset` or `limit`, an unknown `order` 
 
 - Price-sorted listings cover at most 500 products (see Sorting).
 - `%` and `_` in search terms are not escaped (see Search).
+- A search submitted before the page's JavaScript has loaded does nothing; the term stays in the box and has to be submitted again. The end-to-end test "the search box is reachable and submits with Enter" can fail intermittently, probably for this reason.
 - The keyboard and screen-reader behaviour of the existing sort and pagination controls was not changed. The end-to-end tests click them and do not test keyboard use.
 - The category and collection paging tests need your own data (see the variables above).
 - `next build` ignores type and lint errors (`next.config.js`), and `tsc --noEmit` reports 19 errors that already existed before this work. Check `tsc` when changing code.

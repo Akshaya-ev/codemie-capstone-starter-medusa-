@@ -268,3 +268,17 @@ Written directly by me from the verified results of the earlier steps (the 82498
 - The README states the verified results for one backend version (2.18.0) on one machine.
 - The environment variable table lists names only. The values of the publishable key and the admin credentials are not in the README or any file in this repository.
 - The README keeps the existing deprecation banner and the generic starter text, which still say the backend runs on port 9000.
+
+---
+
+# Blank search fix (EPMCDMETST-82046, 2026-12-24)
+
+Committed on `docs/EPMCDMETST-82599-readme` (PR 5), not on PR 4's branch.
+
+| File | Change |
+|---|---|
+| `src/modules/layout/components/search-box/index.tsx` | `method="dialog"` on the search form, with a comment. |
+
+- **Cause:** submitting before hydration, when `onSubmit` is not attached yet, made the browser submit the form natively and go to `/de/store?q=`.
+- **Effect:** a native submit is now a no-op, so a blank query cannot navigate (decision D4).
+- **Open item:** a real term submitted before hydration also does nothing and has to be submitted again. See the known intermittent failure in `unit-test-summary.md`. Letting early searches reach `/search` would need a change to D4.

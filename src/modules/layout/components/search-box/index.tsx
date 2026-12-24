@@ -28,8 +28,11 @@ const SearchBox: React.FC = () => {
     router.push(`/${countryCode}/search?${new URLSearchParams({ q }).toString()}`)
   }
 
+  // "dialog" makes a native submit a no-op, so submitting before hydration (when
+  // onSubmit is not attached yet) cannot navigate to ?q=.
   return (
     <form
+      method="dialog"
       role="search"
       onSubmit={onSubmit}
       data-testid="nav-search-form"
