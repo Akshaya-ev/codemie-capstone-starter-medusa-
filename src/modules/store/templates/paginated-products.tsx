@@ -45,7 +45,8 @@ export default async function PaginatedProducts({
   }
 
   if (sortBy === "created_at") {
-    queryParams["order"] = "created_at"
+    // newest first, verified against the backend; the data layer enforces it too
+    queryParams["order"] = "-created_at"
   }
 
   const region = await getRegion(countryCode)

@@ -21,6 +21,11 @@ const RefinementList = ({ sortBy, 'data-testid': dataTestId }: RefinementListPro
       const params = new URLSearchParams(searchParams)
       params.set(name, value)
 
+      // changing the sort starts again at page 1 (EPMCDMETST-82061)
+      if (name === "sortBy") {
+        params.delete("page")
+      }
+
       return params.toString()
     },
     [searchParams]

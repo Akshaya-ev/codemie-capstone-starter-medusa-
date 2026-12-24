@@ -162,3 +162,42 @@ The generated code contradicted one instruction I had written (`parsePage("99999
 - The seed script has not been run for real. Running it here would add 130 products to the 130 already present.
 - Category and collection paging cannot be tested on this backend's data (each category has 1 product, no collections).
 - PR size is over the plan's 400-line guide; see the PR description.
+
+---
+
+# PR 3: sorting (EPMCDMETST-82044)
+
+Branch: `feat/EPMCDMETST-82044-sorting`, stacked on `feat/EPMCDMETST-82045-pagination` (`013fe25`). Date of the runs: 2026-12-23.
+
+## Files
+
+| File | Change |
+|---|---|
+| `src/lib/util/sort-products.ts` | Rewritten. Pure, non-mutating, unpriced last, deterministic tie-break. |
+| `src/lib/data/products.ts` | Modified. Bounded in-memory price sort, `normalizeSort`. |
+| `src/lib/util/pagination.ts` | Modified. `PRICE_SORT_FETCH_CAP`. |
+| `src/modules/store/templates/paginated-products.tsx` | Modified. `order` is `-created_at`. |
+| `src/modules/store/templates/index.tsx`, `src/modules/categories/templates/index.tsx`, `src/modules/collections/templates/index.tsx` | Modified. `normalizeSort`, `sortBy?: string`, `sort-by-container` test id on store and collections. |
+| `src/modules/store/components/refinement-list/index.tsx` | Modified. Removes `page` on a sort change. |
+| `src/lib/util/__tests__/sort-products.test.ts`, `src/modules/store/components/refinement-list/__tests__/refinement-list.test.tsx`, `src/modules/store/templates/__tests__/templates-sort.test.tsx` | Added. |
+| `src/lib/data/__tests__/products.test.ts`, `src/lib/util/__tests__/pagination.test.ts` | Modified. |
+| `e2e/sorting.spec.ts` | Added. |
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | 19 errors, identical set to the baseline |
+| `yarn test` | 8 files, 148 tests passed (one generated test was fixed first) |
+| Playwright | 5 passed and 1 skipped; the skipped one passed when re-run with the backend URL and key from the environment |
+| `next build` | Not run |
+
+## How it was made
+
+`codemie-claude -p ... --allowedTools Read Write Edit --permission-mode acceptEdits` from the repository root, with an instruction file (`.codemie/pr3-claude-prompt.md`, not committed). It reported 14 files and ran no commands. I read back `sort-products.ts` and the `products.ts`, `pagination.ts`, refinement-list and `paginated-products.tsx` diffs. The tests, `tsc` and Playwright were run directly. The one fix I made was to `refinement-list.test.tsx`, by hand.
+
+## Risks and open items
+
+- Price-sorted listings are capped at 500 products (A6); beyond that the later pages are empty while `count` shows the backend total. The README (82060) must say so.
+- The cost of fetching up to 500 products per price-sorted request was not measured.
+- `sortProducts` changed from in-place sorting to returning a new array. A search of `src` found one caller outside tests (`src/lib/data/products.ts`), which uses the returned array.
