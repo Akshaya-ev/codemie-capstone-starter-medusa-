@@ -2,10 +2,10 @@
 
 Phase: Development. Scope of this log: PR 1 only (Jira EPMCDMETST-82499, test tooling).
 Branch: `chore/EPMCDMETST-82499-test-tooling`, based on `main` at `9818886`.
-Status: changes are in the working tree and **not committed or pushed**. Awaiting the Development HITL gate.
+Status: committed as `db48ab8` and open as PR #1. Sections 1 to 8 describe PR 1 only; PRs 2 to 5 have their own sections below.
 Date of the runs recorded here: 2026-12-23.
 
-PRs 2 to 5 (pagination, sorting, search, README) have not been started. No `src/` file other than one new test has been touched.
+In PR 1, no `src/` file other than one new test has been touched.
 
 ## 1. Files
 
@@ -59,12 +59,12 @@ vitest.config.ts(2,19): error TS2307: Cannot find module '@vitejs/plugin-react' 
 | Check | Command | Result |
 |---|---|---|
 | Type check | `node node_modules/typescript/bin/tsc --noEmit` | 19 errors. The set of error lines is identical to the baseline (0 new, 0 gone). |
-| Unit tests | `yarn test` (`vitest run`) | 1 file, 2 tests, both passed, exit 0, about 11.8 s on that run. |
-| Build | `yarn build` (`next build`) | Compiled in 74 s, 733 static pages generated, exit 0. |
+| Unit tests | `yarn test` (`vitest run`) | 1 file, 2 tests, both passed, about 11.8 s on that run. |
+| Build | `yarn build` (`next build`) | Compiled in 74 s, 733 static pages generated. |
 | Vite warning check | read of the `yarn test` output | The earlier "ESM syntax in a file loaded as CommonJS" warning is **gone**. A different warning remains. See section 4. |
 | Storefront dev server | `yarn dev` | Restarted on port 8000: "Ready in 8s", with `.env.local` loaded. `/de` and `/de/store` returned HTTP 200, and `/de/store` showed 12 products. |
 
-Baseline numbers, recorded before any change on this branch: `tsc` 19 errors, `next build` exit 0 (compiled in 103 s, 733 pages).
+Baseline numbers, recorded before any change on this branch: `tsc` 19 errors, `next build` completed (compiled in 103 s, 733 pages).
 
 `next.config.js` sets `ignoreBuildErrors: true` and `ignoreDuringBuilds: true`, so a passing build proves little (R7). The `tsc` comparison is the meaningful check.
 
@@ -103,7 +103,6 @@ Log files from this phase are kept outside the repository and are not committed.
 
 ## 7. Not done in PR 1
 
-- No commit, push or pull request.
 - No Jira or Confluence change.
 - No change to `tsconfig.json`, `next.config.js`, `.eslintrc.js` or any existing source file.
 - No CI, and no build-gate change.
@@ -242,3 +241,44 @@ Branch: `feat/EPMCDMETST-82046-product-search`, stacked on `feat/EPMCDMETST-8204
 - The nav input is not pre-filled from the URL.
 - No `next build` run, so the production build behaviour of `cacheMode: "no-store"` together with the cache tags is not confirmed. In development no warning appeared.
 - The nav now carries an extra row on every page that uses it. I checked four pages at two widths only.
+
+---
+
+# PR 5: README (EPMCDMETST-82599 docs)
+
+Branch: `docs/EPMCDMETST-82599-readme`, stacked on `feat/EPMCDMETST-82046-product-search` (`f447d7c`). Date: 2026-12-23.
+
+| File | Change |
+|---|---|
+| `README.md` | Modified. One new section, "Product discovery: pagination, sorting and search", inserted before "Payment integrations". +131 / -0 lines. |
+| `docs/sdlc/04-development/*.md` | Modified. This PR 5 note. |
+
+## Verification
+
+- This PR changes documentation only, so I did not re-run `yarn test`, `tsc` or Playwright. The last full runs were on PR 4's commit, which this branch contains unchanged.
+- The README text was checked for secret-like strings (`pk_d`, `JWT_SECRET=`, `COOKIE_SECRET=`, `PGPASSWORD=`, `postgres://`): none found.
+- I did not render the README in GitHub. The section uses plain Markdown tables and code blocks.
+
+## How it was made
+
+Written directly by me from the verified results of the earlier steps (the 82498 checks, the test runs and the source files), not through `codemie-claude`. Two of my own draft sentences were corrected before inserting them, because they said more than I had verified (the handle search and the seed script).
+
+## Risks and open items
+
+- The README states the verified results for one backend version (2.18.0) on one machine.
+- The environment variable table lists names only. The values of the publishable key and the admin credentials are not in the README or any file in this repository.
+- The README keeps the existing deprecation banner and the generic starter text, which still say the backend runs on port 9000.
+
+---
+
+# Blank search fix (EPMCDMETST-82046, 2026-12-24)
+
+Committed on `docs/EPMCDMETST-82599-readme` (PR 5), not on PR 4's branch.
+
+| File | Change |
+|---|---|
+| `src/modules/layout/components/search-box/index.tsx` | `method="dialog"` on the search form, with a comment. |
+
+- **Cause:** submitting before hydration, when `onSubmit` is not attached yet, made the browser submit the form natively and go to `/de/store?q=`.
+- **Effect:** a native submit is now a no-op, so a blank query cannot navigate (decision D4).
+- **Open item:** a real term submitted before hydration also does nothing and has to be submitted again. See the known intermittent failure in `unit-test-summary.md`. Letting early searches reach `/search` would need a change to D4.

@@ -1,9 +1,9 @@
 # Unit test summary: Product Discovery and Catalogue Improvements (EPMCDMETST-82599)
 
 Phase: Development. Scope of this summary: PR 1 only (Jira EPMCDMETST-82499, test tooling).
-Branch: `chore/EPMCDMETST-82499-test-tooling`. Date of the runs: 2026-12-23. Changes are uncommitted.
+Branch: `chore/EPMCDMETST-82499-test-tooling`. Date of the runs: 2026-12-23. Committed as `db48ab8`.
 
-No feature tests exist yet. The tests for pagination, sorting and search belong to PRs 2 to 4 and have not been written. This file will be extended as those PRs are authorized.
+PR 1 contains no feature tests. The tests for pagination, sorting and search are in the PR 2 to PR 4 sections below.
 
 ## 1. Tooling
 
@@ -42,15 +42,14 @@ RUN  v5.1.2
  Test Files  1 passed (1)
       Tests  2 passed (2)
    Duration  11.81s
-exit 0
 ```
 
 | Check | Result |
 |---|---|
-| `yarn test` | 2 of 2 passed, exit 0 |
-| Run before the rename (`vitest.config.ts`) | 2 of 2 passed, exit 0, 4.73 s |
+| `yarn test` | 2 of 2 passed |
+| Run before the rename (`vitest.config.ts`) | 2 of 2 passed, 4.73 s |
 | `tsc --noEmit` | 19 errors, identical to the baseline of 19 (0 new, 0 gone) |
-| `yarn build` | Exit 0 (the build does not check types, see below) |
+| `yarn build` | Completed, 733 pages (the build does not check types, see below) |
 | Playwright smoke | Earlier run, before the rename: a temporary spec opened the installed Edge and passed (1 passed, 17.1 s). The spec was deleted. Not re-run after the rename, and the Playwright config was not touched by it. |
 
 **Warning in the output:** Vite prints `` `__dirname` (vitest.config.mts:9:28). Use `import.meta.dirname` instead `` for the planned `configLoader: 'native'` default. The tests pass. It is listed as an open item in `code-change-log.md`.
@@ -107,9 +106,9 @@ Log files are kept outside the repository and are not committed: `pr1-vitest.log
 
 | Check | Result |
 |---|---|
-| `yarn test` | **5 files, 67 tests, all passed**, exit 0 (14.9 s). 2 of them are the PR 1 smoke tests. |
+| `yarn test` | **5 files, 67 tests, all passed** (14.9 s). 2 of them are the PR 1 smoke tests. |
 | `tsc --noEmit` | **19 errors, identical to the baseline** (0 new, 0 gone). The new test files add no type error. |
-| Playwright (`e2e/pagination.spec.ts`, Edge via `PW_CHANNEL=msedge`, `E2E_COUNTRY_CODE=de`) | **6 passed, 2 skipped**, exit 0, 3.6 min, against the live backend (130 products) and the dev storefront. |
+| Playwright (`e2e/pagination.spec.ts`, Edge via `PW_CHANNEL=msedge`, `E2E_COUNTRY_CODE=de`) | **6 passed, 2 skipped**, 3.6 min, against the live backend (130 products) and the dev storefront. |
 | `seed-products.mjs` | `--dry-run` prints 130 products, 25 shirt titles, 3 unpriced, 2 without variants, 13 at the equal price; missing credentials, a bad `--limit` and a missing password each exit 1 with a clear message. Not run against the backend. |
 | `next build` | Not run for this PR. |
 
@@ -140,7 +139,7 @@ Scenario types: happy path, negative (invalid input, missing region), and bounda
 
 | Check | Result |
 |---|---|
-| `yarn test` | **8 files, 148 tests, all passed**, exit 0 (23.7 s). |
+| `yarn test` | **8 files, 148 tests, all passed** (23.7 s). |
 | `tsc --noEmit` | **19 errors, identical to the baseline** (0 new, 0 gone). |
 | Playwright `e2e/sorting.spec.ts` (Edge, `E2E_COUNTRY_CODE=de`, live backend with 130 products) | **5 passed, 1 skipped**, 3.3 min. The skipped test ("Latest Arrivals is newest first") needs `E2E_BACKEND_URL` and `E2E_PUBLISHABLE_KEY`. It was re-run on its own with both set from the environment and **passed** (1 passed, 37.6 s). |
 | `next build` | Not run for this PR. |
@@ -174,7 +173,7 @@ First run of `yarn test`: 147 tests, 1 failed. The failing test ("keeps other pa
 
 | Check | Result |
 |---|---|
-| `yarn test` | **11 files, 197 tests, all passed**, exit 0 (33.9 s). |
+| `yarn test` | **11 files, 197 tests, all passed** (33.9 s). |
 | `tsc --noEmit` | **19 errors, identical to the baseline** (0 new, 0 gone). |
 | Playwright `e2e/search.spec.ts` (Edge, `E2E_COUNTRY_CODE=de`, live backend with 130 products) | First full run: **9 passed, 2 failed** (3.4 min). After one fix to the spec, the 2 failed tests were re-run on their own and **passed** (18.7 s). The full suite was not re-run after that fix. |
 | `next build` | Not run for this PR. |
@@ -206,3 +205,22 @@ Scenario types: happy path, negative (blank, no match, failure, missing region a
 - `%` and `_` behaviour is not tested at the UI level.
 - The search box is not tested on the checkout pages.
 - The category and collection pagination gap from PR 2 is unchanged.
+
+---
+
+# Blank search fix: tests (2026-12-24)
+
+Run against the production build with the fix in place.
+
+| Check | Result |
+|---|---|
+| `e2e/search.spec.ts:95` (blank query) | Passed: 5 of 5 repeats, then 1 of 1 in a separate run |
+| `e2e/search.spec.ts`, full file, 3 repeats | 32 of 33 passed, 1 failed |
+| Search box unit tests | 10 of 10 passed |
+| `tsc --noEmit` | 19 errors, identical to the baseline |
+
+The pagination and sorting browser tests and the other unit tests were not re-run after this fix.
+
+## Known intermittent failure (open)
+
+"the search box is reachable and submits with Enter" (`e2e/search.spec.ts:214`) failed in 1 of 3 repeats. The URL stayed at `/de/store` and "shirt" stayed in the box. Likely cause, not proven: the test pressed Enter before React had hydrated, when a submit is a no-op. Accepted by the reviewer for now.
