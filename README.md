@@ -205,7 +205,7 @@ The specs assume the catalogue described above. The full sorting and paging walk
 | Test browser | Microsoft Edge, through `PW_CHANNEL=msedge` |
 | Catalogue | 130 published products, one region (Europe, eur) |
 
-No Node version has been formally approved for the project. Other versions were not tested. There is no `engines` field in `package.json`.
+The supported Node range is `^22.22.2 || ^24.15.0 || >=26.0.0` (the `engines` field in `package.json`), which is what the test tooling (Vitest and jsdom) requires. Only v26.12.0 was tested.
 
 ### Backend API results (EPMCDMETST-82498)
 

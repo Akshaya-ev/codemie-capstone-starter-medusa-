@@ -1,8 +1,8 @@
 # Implementation: Product Discovery and Catalogue Improvements (EPMCDMETST-82599)
 
-Phase: Development. Status: **PR 1 (EPMCDMETST-82499, test tooling) is implemented in the working tree and awaiting the Development HITL gate.** PRs 2 to 5 have not been started.
+Phase: Development. Status: **PRs 1 to 5 are implemented, committed and open for review.** Sections 1 to 9 describe PR 1 as it stood when it was written; PRs 2 to 5 have their own sections below.
 Repository: `Akshaya-ev/codemie-capstone-starter-medusa-` (the fork, never upstream Medusa).
-Branch: `chore/EPMCDMETST-82499-test-tooling`, based on `main` at `9818886`. Nothing is committed or pushed.
+Branch: `chore/EPMCDMETST-82499-test-tooling`, based on `main` at `9818886`. Committed as `db48ab8`.
 
 Related files in this folder: `code-change-log.md` (file-by-file changes and evidence) and `unit-test-summary.md` (tests and results).
 
@@ -83,7 +83,7 @@ I ran these steps directly, without Claude Code: the dependency install, the ren
 | Check | Baseline (before) | After PR 1 |
 |---|---|---|
 | `tsc --noEmit` | 19 errors | 19 errors, identical set |
-| `yarn build` | Exit 0 | Exit 0 |
+| `yarn build` | Completed, 733 pages | Completed, 733 pages |
 | `yarn test` | No script existed | 2 of 2 passed |
 
 ## 7. Risks and assumptions
@@ -98,7 +98,7 @@ I ran these steps directly, without Claude Code: the dependency install, the ren
 - The Vite config warning about `__dirname` is open. See `code-change-log.md`, section 4.
 - The storefront dev server on port 8000 was restarted after the verification runs and is currently running.
 
-## 8. What comes next (not started, needs separate authorization)
+## 8. What came next (the plan at the time of PR 1)
 
 | PR | Content | Gate |
 |---|---|---|
@@ -111,7 +111,7 @@ Where the older plan and Confluence Design Revision 2 conflict, I follow Design 
 
 ## 9. Not done
 
-- No commit, push, pull request or merge.
+- No merge.
 - No Jira or Confluence change. Jira 82499 is still Open, and the 82498 backend results have not been posted.
 - Plan items still open: the integration branch choice (Option A or B), assumptions A7 to A9, OQ-I, OQ-J, OQ-K, OQ-M, G-07 and G-08.
 
@@ -119,7 +119,7 @@ Where the older plan and Confluence Design Revision 2 conflict, I follow Design 
 
 # PR 2: pagination (EPMCDMETST-82045: 82056, 82052, 82053, 82055)
 
-Branch: `feat/EPMCDMETST-82045-pagination`, stacked on `chore/EPMCDMETST-82499-test-tooling` (PR 1, `db48ab8`). Uncommitted at the time of writing; the commit is recorded in `code-change-log.md`.
+Branch: `feat/EPMCDMETST-82045-pagination`, stacked on `chore/EPMCDMETST-82499-test-tooling` (PR 1, `db48ab8`). Committed as `013fe25`.
 
 ## What changed
 
