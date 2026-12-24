@@ -1,0 +1,100 @@
+# Unit test summary: Product Discovery and Catalogue Improvements (EPMCDMETST-82599)
+
+Phase: Development. Scope of this summary: PR 1 only (Jira EPMCDMETST-82499, test tooling).
+Branch: `chore/EPMCDMETST-82499-test-tooling`. Date of the runs: 2026-12-23. Changes are uncommitted.
+
+No feature tests exist yet. The tests for pagination, sorting and search belong to PRs 2 to 4 and have not been written. This file will be extended as those PRs are authorized.
+
+## 1. Tooling
+
+| Item | Value |
+|---|---|
+| Unit and component runner | Vitest 5.1.2 (`yarn test` runs `vitest run`) |
+| DOM environment | jsdom (`jsdom` ^31.3.0, `environment: "jsdom"`) |
+| Component testing | `@testing-library/react` ^16.3.3, `@testing-library/dom` ^10.4.2, `@testing-library/jest-dom` ^8.0.0 |
+| Config file | `vitest.config.mts` (the extension is explained in `code-change-log.md`) |
+| Setup file | `vitest.setup.ts` (jest-dom matchers, `cleanup()` after each test) |
+| Aliases | `@lib` to `src/lib`, `@modules` to `src/modules`, matching `tsconfig.json` |
+| `server-only` | Replaced by `vitest.server-only-stub.ts`, so modules that import it can be tested |
+| Test file pattern | `src/**/*.test.{ts,tsx}`, excluding `node_modules`, `.next` and `e2e/**` |
+| E2E runner | `@playwright/test` ^1.66.1 (`yarn test:e2e` runs `playwright test`), config in `playwright.config.ts` |
+| E2E browser | The installed Microsoft Edge, through `PW_CHANNEL=msedge`. No browser download. |
+| Environment | Node v26.12.0, Yarn 4.12.0 (the repository's bundled release) |
+
+## 2. Tests that exist
+
+File: `src/lib/util/__tests__/tooling-smoke.test.tsx`. Purpose: prove that the aliases, jsdom, the JSX transform and the jest-dom matchers work. It is not a feature test.
+
+| # | Test | Type | What it asserts |
+|---|---|---|---|
+| 1 | resolves @lib alias and runs isEmpty | Positive and negative | `isEmpty("   ")` is `true`, and `isEmpty({ a: 1 })` is `false`, imported through `@lib/util/isEmpty`. |
+| 2 | renders React with jsdom and jest-dom matchers | Positive | Renders `<p>hello tooling</p>` and finds it with `toBeInTheDocument()`. |
+
+I did not read the source of `isEmpty` for this summary. The assertions above are what the test file contains.
+
+## 3. Results
+
+Latest run, after the rename to `vitest.config.mts`:
+
+```
+RUN  v5.1.2
+ ✓ src/lib/util/__tests__/tooling-smoke.test.tsx (2 tests) 229ms
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  11.81s
+exit 0
+```
+
+| Check | Result |
+|---|---|
+| `yarn test` | 2 of 2 passed, exit 0 |
+| Run before the rename (`vitest.config.ts`) | 2 of 2 passed, exit 0, 4.73 s |
+| `tsc --noEmit` | 19 errors, identical to the baseline of 19 (0 new, 0 gone) |
+| `yarn build` | Exit 0 (the build does not check types, see below) |
+| Playwright smoke | Earlier run, before the rename: a temporary spec opened the installed Edge and passed (1 passed, 17.1 s). The spec was deleted. Not re-run after the rename, and the Playwright config was not touched by it. |
+
+**Warning in the output:** Vite prints `` `__dirname` (vitest.config.mts:9:28). Use `import.meta.dirname` instead `` for the planned `configLoader: 'native'` default. The tests pass. It is listed as an open item in `code-change-log.md`.
+
+**Build limitation:** `next.config.js` sets `ignoreBuildErrors: true` and `ignoreDuringBuilds: true` (R7), so a passing build does not prove the types are clean. The `tsc` comparison is the real check.
+
+## 4. Coverage and gaps
+
+| Area | Status |
+|---|---|
+| Aliases (`@lib/*`) | Covered by test 1. |
+| Aliases (`@modules/*`) | **Configured but not exercised** by any test yet. |
+| `server-only` stub | **Configured but not exercised** by any test yet. |
+| jsdom rendering and jest-dom matchers | Covered by test 2. |
+| User interaction (typing, clicking) | Not covered. `@testing-library/user-event` is not installed. PR 4 (search box) may need it. |
+| Code coverage reporting | Not configured and not requested. |
+| Mocking of Medusa calls | No mock exists yet. PRs 2 to 4 would mock `sdk.client.fetch` or the functions in `src/lib/data/*`. |
+| E2E specs | None yet. `playwright.config.ts` expects specs in `./e2e`, and the folder does not exist. |
+
+## 5. How to run
+
+```
+yarn test                          # unit and component tests
+yarn test:e2e                      # Playwright (needs backend and storefront running)
+set PW_CHANNEL=msedge              # Windows cmd: use the installed Edge, no download
+```
+
+In this environment `yarn` is not on PATH. The commands were run as `node .yarn/releases/yarn-4.12.0.cjs <command>`.
+
+Before E2E runs, the Medusa backend (this setup uses port 9001) and the storefront (port 8000) must already be running, because `playwright.config.ts` has no `webServer` block.
+
+## 6. Planned test scenarios (not yet written)
+
+Taken from the plan and design. None of these exist yet, and none were run.
+
+| PR | Area | Scenario types to cover |
+|---|---|---|
+| 2 | `parsePage` and pagination | Positive: valid pages. Negative: non-numeric, zero, negative. Boundary: page past the last, page sizes 12, 13, 100 and 101. |
+| 3 | `normalizeSort` and sort order | Positive: each valid option. Negative: unknown value falls back. Edge: unpriced products last, equal prices and tie-break, input not mutated. |
+| 4 | `normalizeQuery` and the search box | Positive: normal term. Negative: blank query sends no fetch. Edge: whitespace, 100-character cap, special characters shown as plain text. |
+| 4 | E2E search | 25 matches give pages of 12, 12 and 1. A blank query does not navigate. |
+
+These also reflect the backend results recorded in the S6 checks: for example, `%` and `_` act as wildcards in `q`, a NUL byte in `q` returns HTTP 500, and `order` on a price field returns HTTP 500.
+
+## 7. Evidence
+
+Log files are kept outside the repository and are not committed: `pr1-vitest.log` (before the rename), `pr1b-vitest.log` (after the rename), `pr1-playwright.log`, `pr1-tsc-baseline.log`, `pr1b-tsc.log`, `pr1b-build.log`.

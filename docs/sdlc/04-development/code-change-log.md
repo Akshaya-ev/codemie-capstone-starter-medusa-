@@ -1,0 +1,122 @@
+# Code change log: Product Discovery and Catalogue Improvements (EPMCDMETST-82599)
+
+Phase: Development. Scope of this log: PR 1 only (Jira EPMCDMETST-82499, test tooling).
+Branch: `chore/EPMCDMETST-82499-test-tooling`, based on `main` at `9818886`.
+Status: changes are in the working tree and **not committed or pushed**. Awaiting the Development HITL gate.
+Date of the runs recorded here: 2026-12-23.
+
+PRs 2 to 5 (pagination, sorting, search, README) have not been started. No `src/` file other than one new test has been touched.
+
+## 1. Files
+
+| File | Change | Notes |
+|---|---|---|
+| `package.json` | Modified | Two scripts added (`test`, `test:e2e`) and 8 devDependencies added. Nothing else changed. |
+| `yarn.lock` | Modified | 121 new descriptors. All 993 existing descriptors keep the same resolved version, and none were removed. |
+| `vitest.config.mts` | Added | See section 2 for the extension. |
+| `vitest.setup.ts` | Added | Loads `@testing-library/jest-dom/vitest` and runs `cleanup()` after each test. |
+| `vitest.server-only-stub.ts` | Added | Empty module used instead of the `server-only` package in unit tests. |
+| `playwright.config.ts` | Added | `baseURL` `http://localhost:8000`, one worker, no `webServer` block. A `PW_CHANNEL` environment variable selects an installed browser. |
+| `src/lib/util/__tests__/tooling-smoke.test.tsx` | Added | Two smoke tests. See `unit-test-summary.md`. |
+
+### 1.1 `package.json` details
+
+Scripts added: `"test": "vitest run"` and `"test:e2e": "playwright test"`.
+
+devDependencies added (as written by Yarn):
+
+| Package | Range |
+|---|---|
+| `vitest` | `^5.1.2` |
+| `vite` | `^8.4.5` |
+| `@vitejs/plugin-react` | `^6.4.0` |
+| `jsdom` | `^31.3.0` |
+| `@testing-library/react` | `^16.3.3` |
+| `@testing-library/dom` | `^10.4.2` |
+| `@testing-library/jest-dom` | `^8.0.0` |
+| `@playwright/test` | `^1.66.1` |
+
+`@testing-library/user-event` was not added. It was not needed for PR 1.
+
+## 2. Why the file is `vitest.config.mts` and not `vitest.config.ts`
+
+Jira 82499 and the Low-Level Design (section 3.8) name the file `vitest.config.ts`. It was created with that name first, and it added a type error:
+
+```
+vitest.config.ts(2,19): error TS2307: Cannot find module '@vitejs/plugin-react' or its corresponding type declarations.
+```
+
+- `tsc --noEmit` went from 19 errors (baseline) to 20.
+- `tsconfig.json` has `"moduleResolution": "node"` and `"include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ...]`. The probable cause is that `moduleResolution: node` cannot see how the ESM-only `@vitejs/plugin-react` declares its types. That is a diagnosis, not something I proved.
+- Options were put to the reviewer, who chose Option A: rename the file to `.mts`. The `**/*.ts` include does not match `.mts`, so `tsc` no longer checks the file.
+- After the rename, `tsc --noEmit` returns **19 errors, identical to the baseline** (no new errors, none gone).
+- `tsconfig.json` was not changed. No build gate was changed.
+- Consequence: the file name differs from Jira 82499 and LLD 3.8. The PR description records this.
+- Side effect: `vitest.config.mts` is no longer type-checked by `tsc`. Vitest itself still loads it.
+
+## 3. Verification results (after the rename)
+
+| Check | Command | Result |
+|---|---|---|
+| Type check | `node node_modules/typescript/bin/tsc --noEmit` | 19 errors. The set of error lines is identical to the baseline (0 new, 0 gone). |
+| Unit tests | `yarn test` (`vitest run`) | 1 file, 2 tests, both passed, exit 0, about 11.8 s on that run. |
+| Build | `yarn build` (`next build`) | Compiled in 74 s, 733 static pages generated, exit 0. |
+| Vite warning check | read of the `yarn test` output | The earlier "ESM syntax in a file loaded as CommonJS" warning is **gone**. A different warning remains. See section 4. |
+| Storefront dev server | `yarn dev` | Restarted on port 8000: "Ready in 8s", with `.env.local` loaded. `/de` and `/de/store` returned HTTP 200, and `/de/store` showed 12 products. |
+
+Baseline numbers, recorded before any change on this branch: `tsc` 19 errors, `next build` exit 0 (compiled in 103 s, 733 pages).
+
+`next.config.js` sets `ignoreBuildErrors: true` and `ignoreDuringBuilds: true`, so a passing build proves little (R7). The `tsc` comparison is the meaningful check.
+
+## 4. Known remaining items in PR 1
+
+1. **Vite warning, new text.** `yarn test` still prints a Vite notice about the config:
+   `` `__dirname` (vitest.config.mts:9:28). Use `import.meta.dirname` instead ``.
+   It is a warning for the planned future default `configLoader: 'native'`, and the tests pass. It can be removed by replacing `__dirname` with `import.meta.dirname` in `vitest.config.mts`, or silenced with `VITE_CONFIG_NATIVE_IGNORE_WARNING=true`. **Not changed**, pending the reviewer's decision.
+2. **Yarn peer dependency warnings.** `yarn add` finished "Done with warnings". The warnings I can tie to the new packages: `@types/node` is pinned at `17.0.21` and does not satisfy what `vite` and other packages request (`^22.12.0 || >=24.0.0`), and `vite` 8.4.5 has non-overlapping ranges with `@medusajs/types`. The same output also warns about `eslint`, `react` and `react-dom` ranges. I did not compare these against the baseline, so I cannot say which of those were already present. The unit tests pass and `tsc` is unchanged. `@types/node` was not changed because it is outside the scope of PR 1.
+3. **Playwright was not re-run after the rename.** It was verified earlier with a temporary spec (launch of the installed Edge via `PW_CHANNEL=msedge`, 1 passed). That spec was deleted. `playwright.config.ts` was not touched by the rename. No Playwright browsers were downloaded.
+4. **`yarn test:e2e` through Yarn was not run.** Only `playwright test` was run directly. There are no E2E specs yet.
+5. `vitest.config.mts` and the smoke test are the only tooling files that `tsc` may or may not cover: the smoke test is covered by `**/*.tsx` and produced no error.
+
+## 5. How the changes were made (execution evidence)
+
+| Step | Tool | Evidence |
+|---|---|---|
+| Read-only trial from the repository root | `codemie-claude -p ... --allowedTools Read` | Replied with the `package.json` name (`medusa-next`) and script keys. `git status` unchanged afterwards. |
+| Dependency install | `node .yarn/releases/yarn-4.12.0.cjs add -D ...` (run directly, not through Claude) | "Done with warnings in 31s". |
+| Config files, smoke test and scripts | `codemie-claude -p ... --allowedTools Read Write Edit --permission-mode acceptEdits`, working from an instruction file | Reported: 5 files created and `package.json` edited. Every file was read back and compared with the instruction. |
+| Rename to `.mts` | `move vitest.config.ts vitest.config.mts` (run directly) | `git status` shows `vitest.config.mts` as untracked. |
+| Verification | `tsc`, `yarn test`, `yarn build`, `yarn dev` run directly | Logs listed below. |
+
+Both `codemie-claude` runs ended with `SessionEnd hook ... failed: Hook cancelled`. This is cosmetic: the session had already finished and the output was complete.
+
+Log files from this phase are kept outside the repository and are not committed. Names: `pr1-tsc-baseline.log`, `pr1-build-baseline.log`, `pr1-yarn-add.log`, `pr1-claude-trial.log`, `pr1-claude-run.log`, `pr1-vitest.log`, `pr1-playwright.log`, `pr1-tsc-after.log` (20 errors, before the rename), `pr1b-tsc.log`, `pr1b-vitest.log`, `pr1b-build.log`, `pr1b-storefront.log`, `pr1-yarn.lock.before`, `pr1-package.json.before`.
+
+## 6. Risks
+
+| Risk | Status in PR 1 |
+|---|---|
+| R7 (build gates are off, so the build proves little) | Mitigated by comparing `tsc` errors. 19 before, 19 after, identical set. |
+| R8 / OQ-H (Node version) | Local Node is v26.12.0. Vitest 5.1.2 declares `node ^22.12.0 || ^24.0.0 || >=26.0.0`, and jsdom 31.3.0 declares `^22.22.2 || ^24.15.0 || >=26.0.0`. Tests ran on v26.12.0. No approved Node version is defined yet. |
+| R9 (no test tooling) | Addressed by this PR. |
+| Large lock file change | 1143 added lines in `yarn.lock`, all new descriptors. Reviewers should confirm no unrelated bumps. |
+
+## 7. Not done in PR 1
+
+- No commit, push or pull request.
+- No Jira or Confluence change.
+- No change to `tsconfig.json`, `next.config.js`, `.eslintrc.js` or any existing source file.
+- No CI, and no build-gate change.
+
+## 8. Recommended commit message (not used)
+
+```
+chore(test): add Vitest, Testing Library and Playwright tooling
+
+- add vitest, jsdom and Testing Library with @lib/* and @modules/* aliases
+- name the Vitest config .mts so tsc (moduleResolution: node) does not check it
+- add Playwright config (baseURL http://localhost:8000, no webServer)
+- add test and test:e2e scripts and a tooling smoke test
+
+Refs: EPMCDMETST-82499
+```

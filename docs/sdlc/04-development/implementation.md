@@ -1,0 +1,116 @@
+# Implementation: Product Discovery and Catalogue Improvements (EPMCDMETST-82599)
+
+Phase: Development. Status: **PR 1 (EPMCDMETST-82499, test tooling) is implemented in the working tree and awaiting the Development HITL gate.** PRs 2 to 5 have not been started.
+Repository: `Akshaya-ev/codemie-capstone-starter-medusa-` (the fork, never upstream Medusa).
+Branch: `chore/EPMCDMETST-82499-test-tooling`, based on `main` at `9818886`. Nothing is committed or pushed.
+
+Related files in this folder: `code-change-log.md` (file-by-file changes and evidence) and `unit-test-summary.md` (tests and results).
+
+## 1. Scope
+
+Approved scope: Epic EPMCDMETST-82599, enhancements E1 (Product Search) and E2 (Catalogue Sorting and Pagination). The Planning and Design (Revision 2) phases are approved. Architecture is unchanged: Next.js 15 App Router, React 19, TypeScript and Medusa v2.
+
+Authorized for implementation so far: **PR 1 only**.
+
+## 2. Implementation design summary (PR 1)
+
+| Aspect | Detail |
+|---|---|
+| Components impacted | None. No component, route or data function changes. |
+| Files created | `vitest.config.mts`, `vitest.setup.ts`, `vitest.server-only-stub.ts`, `playwright.config.ts`, `src/lib/util/__tests__/tooling-smoke.test.tsx` |
+| Files updated | `package.json` (two scripts and 8 devDependencies), `yarn.lock` |
+| New dependencies | `vitest`, `vite`, `@vitejs/plugin-react`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom`, `@playwright/test` (all devDependencies) |
+| Integration points | Aliases `@lib/*` and `@modules/*` copied from `tsconfig.json`. Playwright targets the storefront at `http://localhost:8000` and expects a running Medusa backend. |
+| Justification for new files | The repository had no test runner or `test` script. Jira 82499 asks for the minimum tooling needed for this Epic's tests, with Vitest and Playwright as the defaults. |
+
+### Requirement mapping
+
+| Requirement | Implementation |
+|---|---|
+| Add a unit and component runner with `@lib/*` and `@modules/*` aliases (82499) | Vitest with jsdom and Testing Library. `vitest.config.mts` sets `@lib` and `@modules`. |
+| Add `@playwright/test`, `playwright.config.ts` with baseURL `http://localhost:8000`, and `test` and `test:e2e` scripts (82499) | Done as specified. |
+| Do not turn on `ignoreBuildErrors` or lint gates (82499) | Not touched. `next.config.js` and `tsconfig.json` are unchanged. |
+| Playwright E2E testing (Capstone requirement) | The runner and config exist. No E2E specs yet (PR 4). |
+| Mock Medusa backend calls where appropriate | Not needed in PR 1. Planned for PRs 2 to 4. |
+
+### Deviation from the approved Jira text
+
+The Vitest config is `vitest.config.mts`, not `vitest.config.ts` as written in Jira 82499 and the Low-Level Design (3.8). With the `.ts` name, `tsc --noEmit` reported a new error (20 against the baseline of 19). The reviewer approved the rename at the Development gate. Details are in `code-change-log.md`, section 2, and the PR description draft.
+
+## 3. Backend and environment used
+
+| Item | Value |
+|---|---|
+| Medusa backend | Official `medusa-starter-default`, Medusa 2.18.0, running locally on port 9001. It is in a separate folder from the storefront and is not part of this repository. |
+| Database | PostgreSQL 16.14 in an isolated cluster on port 5433 (127.0.0.1 only). |
+| Data | 130 published products (4 from the official seed plus 126 sample products), one region (Europe, eur, countries dk, fr, de, it, es, se, gb) and one publishable API key. |
+| Storefront | `.env.local` (git-ignored) points `MEDUSA_BACKEND_URL` at `http://127.0.0.1:9001`, with default region `de`. The key is not recorded here. |
+| Node | v26.12.0. No approved Node version exists yet (R8, OQ-H). |
+| Package manager | Yarn 4.12.0, the repository's bundled release. |
+| Port 9000 | Occupied by an IT-managed tunnel on this machine, which is why the backend uses 9001. |
+
+Backend API results, taken from read-only checks against this backend (the 82498 gate checks). They have not been posted to Jira:
+
+| Check | Result |
+|---|---|
+| `q` search | Case-insensitive and substring-based. `shirt` returned 25 of 130 products. It also matches descriptions, variant titles and SKUs. A blank `q` returns all products. `%` and `_` behave as SQL wildcards. A NUL byte returns HTTP 500. |
+| `count` | Accurate for every `limit` and `offset` tried. |
+| Pagination | Walking all pages at `limit=12` gave 11 pages, 130 distinct products and no duplicates, for five orderings. |
+| `created_at` direction | `order=created_at` is oldest first (and is the default order). `order=-created_at` is newest first. |
+| Price ordering | Not supported. Price fields return HTTP 500, and `variants.prices.amount` is accepted but does not sort by price. Price sorting therefore stays client-side. |
+| Locale header | `x-medusa-locale` is accepted and has no visible effect. |
+| Invalid input | `offset=-1`, `limit=-1`, an unknown `order` field and `q=%00` return HTTP 500. A duplicate `q` or an unknown parameter returns HTTP 400. |
+
+## 4. Baseline observations on the unmodified storefront
+
+These come from a first look at the unmodified storefront against the 130-product backend. They are consistent with the defects the approved design targets, and no code was changed.
+
+- Walking `/de/store?page=1` to `page=10` reached only 100 distinct products of 130, and the newest product was not reachable.
+- Page 1 of "Latest Arrivals" started with `capstone-item-096`, not the newest products.
+- A page number past the end returned HTTP 200 with no products.
+
+## 5. Execution evidence (Claude Code CLI)
+
+Claude Code CLI was run through CodeMie (`codemie-claude -p ...`) from the repository root. Two runs were made:
+
+1. A read-only trial with `--allowedTools Read`. It read `package.json` and answered correctly. `git status` was unchanged afterwards.
+2. The tooling run with `--allowedTools Read Write Edit --permission-mode acceptEdits`, using an instruction file. It created the config files and the smoke test and edited `package.json`. I read every file back and compared it with the instruction.
+
+I ran these steps directly, without Claude Code: the dependency install, the rename to `.mts`, and all verification commands. The full list is in `code-change-log.md`, section 5.
+
+## 6. Results
+
+| Check | Baseline (before) | After PR 1 |
+|---|---|---|
+| `tsc --noEmit` | 19 errors | 19 errors, identical set |
+| `yarn build` | Exit 0 | Exit 0 |
+| `yarn test` | No script existed | 2 of 2 passed |
+
+## 7. Risks and assumptions
+
+- R1 to R11 are carried forward from the Epic. PR 1 changes none of the behaviours they describe.
+- **R7:** the build gates stay off, so a passing build proves little. The `tsc` comparison is the real check.
+- **R8 and OQ-H:** the tooling ran on Node v26.12.0. Vitest 5.1.2 and jsdom 31.3.0 declare support for Node 26. An approved Node version is still undecided.
+- **A3 (Vitest and Testing Library) and A4 (Playwright against a real local backend):** applied as the defaults. Neither was formally approved before PR 1 started. Please confirm them at the gate.
+- **Browser for E2E:** the installed Edge via `PW_CHANNEL=msedge`, with no download, as the reviewer decided.
+- `yarn.lock` grew by 1143 lines, all new descriptors. Existing resolved versions did not change.
+- Yarn reported peer dependency warnings, including that the pinned `@types/node@17.0.21` does not satisfy what `vite` requests. This is outside PR 1.
+- The Vite config warning about `__dirname` is open. See `code-change-log.md`, section 4.
+- The storefront dev server on port 8000 was restarted after the verification runs and is currently running.
+
+## 8. What comes next (not started, needs separate authorization)
+
+| PR | Content | Gate |
+|---|---|---|
+| PR 2 | Pagination: seed script, one backend page per request, `parsePage` and a shared page-size constant, tests (82056, 82052, 82053, 82055) | The backend checks above support it. A seed script in the repository is still to be written (82056). |
+| PR 3 | Sorting: page reset, `normalizeSort`, price-sort strategy, unpriced products last, tests (82061, 82059, 82600, 82057) | Needs the price-sort decision (OQ-L). The backend does not sort by price. |
+| PR 4 | Search: `normalizeQuery`, `/search` route, search box in the nav, tests (82049, 82048, 82047, 82050, 82051) | Needs the decision on `%` and `_` wildcards and on A4/OQ-F for the E2E test. |
+| PR 5 | README (82058, 82060, 82054) | After PRs 2 to 4. |
+
+Where the older plan and Confluence Design Revision 2 conflict, I follow Design Revision 2 (decisions D1 to D5), as proposed earlier. The reviewer has not contradicted that.
+
+## 9. Not done
+
+- No commit, push, pull request or merge.
+- No Jira or Confluence change. Jira 82499 is still Open, and the 82498 backend results have not been posted.
+- Plan items still open: the integration branch choice (Option A or B), assumptions A7 to A9, OQ-I, OQ-J, OQ-K, OQ-M, G-07 and G-08.
