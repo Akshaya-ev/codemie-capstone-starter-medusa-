@@ -1,6 +1,7 @@
 "use server"
 
 import { sdk } from "@lib/config"
+import { PRICE_SORT_CHUNK, PRODUCT_LIMIT } from "@lib/util/pagination"
 import { sortProducts } from "@lib/util/sort-products"
 import { HttpTypes } from "@medusajs/types"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
@@ -86,11 +87,14 @@ export const listProducts = async ({
 }
 
 /**
- * This will fetch 100 products to the Next.js cache and sort them based on the sortBy parameter.
- * It will then return the paginated products based on the page and limit parameters.
+ * Returns one page of products (page is 1-based).
+ * - sortBy "created_at": a single backend request, newest first, paginated by the backend.
+ * - any other sort (price): interim path that fetches the first PRICE_SORT_CHUNK products,
+ *   sorts them in memory and slices the requested page.
+ * nextPage is a page number, or null when there is no further page.
  */
 export const listProductsWithSort = async ({
-  page = 0,
+  page = 1,
   queryParams,
   sortBy = "created_at",
   countryCode,
@@ -104,26 +108,40 @@ export const listProductsWithSort = async ({
   nextPage: number | null
   queryParams?: HttpTypes.FindParams & HttpTypes.StoreProductParams
 }> => {
-  const limit = queryParams?.limit || 12
+  const safePage = Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1
+  const limit = queryParams?.limit || PRODUCT_LIMIT
 
+  if (sortBy === "created_at") {
+    const { response, nextPage } = await listProducts({
+      pageParam: safePage,
+      queryParams: { ...queryParams, limit, order: "-created_at" },
+      countryCode,
+    })
+
+    return { response, nextPage, queryParams }
+  }
+
+  // INTERIM: only the first PRICE_SORT_CHUNK (100) products are sorted in memory.
+  // Removed in PR 3 (EPMCDMETST-82059).
   const {
     response: { products, count },
   } = await listProducts({
-    pageParam: 0,
+    pageParam: 1,
     queryParams: {
       ...queryParams,
-      limit: 100,
+      limit: PRICE_SORT_CHUNK,
     },
     countryCode,
   })
 
   const sortedProducts = sortProducts(products, sortBy)
 
-  const pageParam = (page - 1) * limit
+  const paginatedProducts = sortedProducts.slice(
+    (safePage - 1) * limit,
+    safePage * limit
+  )
 
-  const nextPage = count > pageParam + limit ? pageParam + limit : null
-
-  const paginatedProducts = sortedProducts.slice(pageParam, pageParam + limit)
+  const nextPage = count > safePage * limit ? safePage + 1 : null
 
   return {
     response: {

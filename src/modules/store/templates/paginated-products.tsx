@@ -1,10 +1,9 @@
 import { listProductsWithSort } from "@lib/data/products"
 import { getRegion } from "@lib/data/regions"
+import { getTotalPages, PRODUCT_LIMIT } from "@lib/util/pagination"
 import ProductPreview from "@modules/products/components/product-preview"
 import { Pagination } from "@modules/store/components/pagination"
 import { SortOptions } from "@modules/store/components/refinement-list/sort-products"
-
-const PRODUCT_LIMIT = 12
 
 type PaginatedProductsParams = {
   limit: number
@@ -30,7 +29,7 @@ export default async function PaginatedProducts({
   countryCode: string
 }) {
   const queryParams: PaginatedProductsParams = {
-    limit: 12,
+    limit: PRODUCT_LIMIT,
   }
 
   if (collectionId) {
@@ -64,7 +63,20 @@ export default async function PaginatedProducts({
     countryCode,
   })
 
-  const totalPages = Math.ceil(count / PRODUCT_LIMIT)
+  const totalPages = getTotalPages(count)
+  let currentPage = page
+
+  if (count > 0 && page > totalPages) {
+    currentPage = totalPages
+    ;({
+      response: { products, count },
+    } = await listProductsWithSort({
+      page: currentPage,
+      queryParams,
+      sortBy,
+      countryCode,
+    }))
+  }
 
   return (
     <>
@@ -83,7 +95,7 @@ export default async function PaginatedProducts({
       {totalPages > 1 && (
         <Pagination
           data-testid="product-pagination"
-          page={page}
+          page={currentPage}
           totalPages={totalPages}
         />
       )}

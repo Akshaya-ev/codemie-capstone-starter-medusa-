@@ -98,3 +98,36 @@ These also reflect the backend results recorded in the S6 checks: for example, `
 ## 7. Evidence
 
 Log files are kept outside the repository and are not committed: `pr1-vitest.log` (before the rename), `pr1b-vitest.log` (after the rename), `pr1-playwright.log`, `pr1-tsc-baseline.log`, `pr1b-tsc.log`, `pr1b-build.log`.
+
+---
+
+# PR 2: pagination tests
+
+## Results (2026-12-23, Node v26.12.0)
+
+| Check | Result |
+|---|---|
+| `yarn test` | **5 files, 67 tests, all passed**, exit 0 (14.9 s). 2 of them are the PR 1 smoke tests. |
+| `tsc --noEmit` | **19 errors, identical to the baseline** (0 new, 0 gone). The new test files add no type error. |
+| Playwright (`e2e/pagination.spec.ts`, Edge via `PW_CHANNEL=msedge`, `E2E_COUNTRY_CODE=de`) | **6 passed, 2 skipped**, exit 0, 3.6 min, against the live backend (130 products) and the dev storefront. |
+| `seed-products.mjs` | `--dry-run` prints 130 products, 25 shirt titles, 3 unpriced, 2 without variants, 13 at the equal price; missing credentials, a bad `--limit` and a missing password each exit 1 with a clear message. Not run against the backend. |
+| `next build` | Not run for this PR. |
+
+## Test files
+
+| File | Tests | Covers |
+|---|---|---|
+| `src/lib/util/__tests__/pagination.test.ts` | 32 | `parsePage`: valid pages, `abc`, `12abc`, `0`, `-3`, `1.5`, empty, undefined, leading space, arrays, leading zeros, huge integers capped at `MAX_PAGE`, `totalPages` clamping. `getTotalPages`: 0, negative, NaN, 1, 12, 13, 100, 101, 130, 132, 133, custom limit, limit 0. |
+| `src/lib/data/__tests__/products.test.ts` | 14 | `sdk.client.fetch` mocked. One request per page with `limit=12`, `offset=(page-1)*12` and `order=-created_at`; `nextPage` for pages 1, 3, 10 and 11; default page 1; pages 0, -2, NaN and 1.7 treated as 1; an `order` in `queryParams` is overridden; out-of-range page returns an empty list with the true count; a custom limit; the interim price path (page 2 is items 12 to 23, descending starts with the highest, page 9 has 4 products, page 10 is empty); missing region returns an empty result with no fetch. |
+| `src/modules/store/templates/__tests__/paginated-products.test.tsx` | 6 | In-range page (one data call, 12 previews, `2/11`); out-of-range page refetches the last page once (`11/11`); one page hides the pagination; empty catalogue does not refetch; missing region returns null with no fetch; `sortBy` and `countryCode` are passed through. |
+| `src/lib/util/__tests__/seed-products.test.ts` | 13 | The seed plan: 130 unique products, exactly 25 "shirt" titles and none elsewhere, 3 unpriced variants, 2 variant-less products, the equal-price group, price variety, padded titles, category and collection handles, `parseArgs` including invalid limits. |
+| `e2e/pagination.spec.ts` | 8 (6 pass, 2 skip) | Page 1 full page; last page count; page beyond the last equals the last page with its button disabled; invalid values show page 1; walking all 12 pages yields 130 distinct products; clicking page 2 reaches `?page=2`. Category and collection tests skip unless `E2E_CATEGORY_HANDLE` or `E2E_COLLECTION_HANDLE` is set. |
+
+Scenario types: happy path, negative (invalid input, missing region), and boundary (12, 13, 100, 101, 130 items; first, middle and last page; page 0 and past the end).
+
+## Gaps
+
+- No browser assertion of the Latest Arrivals direction.
+- Category and collection paging: skipped (data does not exist yet).
+- The price-sort path is covered only as the interim behaviour, including its 100-product limit.
+- The keyboard and ARIA problems of the existing controls are a documented known limitation (D2); tests click the controls.

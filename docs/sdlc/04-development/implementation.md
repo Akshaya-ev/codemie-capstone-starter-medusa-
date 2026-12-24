@@ -114,3 +114,40 @@ Where the older plan and Confluence Design Revision 2 conflict, I follow Design 
 - No commit, push, pull request or merge.
 - No Jira or Confluence change. Jira 82499 is still Open, and the 82498 backend results have not been posted.
 - Plan items still open: the integration branch choice (Option A or B), assumptions A7 to A9, OQ-I, OQ-J, OQ-K, OQ-M, G-07 and G-08.
+
+---
+
+# PR 2: pagination (EPMCDMETST-82045: 82056, 82052, 82053, 82055)
+
+Branch: `feat/EPMCDMETST-82045-pagination`, stacked on `chore/EPMCDMETST-82499-test-tooling` (PR 1, `db48ab8`). Uncommitted at the time of writing; the commit is recorded in `code-change-log.md`.
+
+## What changed
+
+| Area | Change |
+|---|---|
+| `src/lib/util/pagination.ts` (new) | `PRODUCT_LIMIT = 12`, `MAX_PAGE = 10_000`, `PRICE_SORT_CHUNK = 100`, `parsePage` (strict, never throws) and `getTotalPages`. These live in `src/lib/util` because `products.ts` is a `"use server"` file that may export only async functions. |
+| `src/lib/data/products.ts` | `listProductsWithSort` now defaults `page` to 1 (was 0). For `created_at` it makes **one** backend request per page with `order=-created_at`, `limit=12` and `offset=(page-1)*12`, and returns the backend `count` and a page-number `nextPage`. Price sorts keep an **interim** path (first 100 products sorted in memory, then sliced) with the page-default fix, to be replaced in PR 3. `listProducts` is unchanged. |
+| `paginated-products.tsx` | Uses the shared `PRODUCT_LIMIT` (both literals removed). If `count > 0` and the page is past the last, it refetches the last page once and passes that page to `Pagination`. The existing `order = "created_at"` block is left in place for PR 3 (the data layer now overrides it). |
+| store, categories and collections templates | `parseInt(page)` replaced by `parsePage(page)`. Nothing else changed in them. |
+| `scripts/seed-products.mjs` (new) | Seeds 130 sample products through the Admin API. Credentials only from environment variables. `--dry-run` and `--limit=N`. Idempotent (skips existing handles). |
+
+Design source: LLD 3.3, 3.4 (interim state) and 3.6; plan tasks #3 to #6.
+
+## Evidence from the live backend
+
+| Check | Before (unmodified storefront, S7) | After |
+|---|---|---|
+| Distinct products reachable by paging `/de/store` | 100 of 130 | **130 of 130** (E2E "walking every page yields every product exactly once") |
+| Page past the end | HTTP 200, empty list | Shows the last page, last page button disabled (E2E) |
+| Invalid `page` values (`abc`, `0`, `-3`, `1.5`, `12abc`, empty) | Not tested | Show page 1, same products as the plain URL (E2E) |
+| Latest Arrivals direction | Page 1 started with `capstone-item-096` (oldest end) | The data layer sends `order=-created_at` (unit test). **Not re-checked in the browser.** |
+
+## Deviations and decisions to confirm
+
+1. **Stacked base.** PR 2 is based on PR 1's branch. PR 1 is not merged, so a PR against the integration branch would also show PR 1's commit. The PR targets `chore/EPMCDMETST-82499-test-tooling`; retarget it to the integration branch after PR 1 merges.
+2. **Size.** About 1026 lines added excluding docs and `yarn.lock`, 12 files. The plan's 400-line guide is exceeded, mostly by tests (`products.test.ts` 240, `seed-products.mjs` 255, the paginated-products test 137, the E2E spec 109). The plan allows splitting the tests into a follow-up PR; not done, pending a decision.
+3. **`parsePage("99999")` returns 10000** (the `MAX_PAGE` cap) when `totalPages` is not given. The instruction I gave the code generator contradicted itself on this; the cap won, and the test asserts it.
+4. **The seed script was NOT run against the backend.** Only `--dry-run` and the argument and credential checks ran. Running it for real on this backend would add 130 more products (`Seed ...`) to the 130 that already exist, which would change the counts the E2E spec expects. The E2E run used the existing 126 `Capstone ...` sample products plus the 4 official ones.
+5. **Category and collection paging is not covered by a passing test.** Those two E2E tests are skipped. In this backend each category holds 1 product and there are no collections, so a second page cannot exist (82045 criterion, still unverifiable here). The seed script creates a category and a collection of 130 products, which would fix that once it is run.
+6. **`next build` was not re-run for PR 2.**
+7. **E2E country code:** the spec defaults to `us`; this backend has no `us` region, so the run used `E2E_COUNTRY_CODE=de`.
