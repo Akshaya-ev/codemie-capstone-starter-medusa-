@@ -201,3 +201,44 @@ Branch: `feat/EPMCDMETST-82044-sorting`, stacked on `feat/EPMCDMETST-82045-pagin
 - Price-sorted listings are capped at 500 products (A6); beyond that the later pages are empty while `count` shows the backend total. The README (82060) must say so.
 - The cost of fetching up to 500 products per price-sorted request was not measured.
 - `sortProducts` changed from in-place sorting to returning a new array. A search of `src` found one caller outside tests (`src/lib/data/products.ts`), which uses the returned array.
+
+---
+
+# PR 4: product search (EPMCDMETST-82046)
+
+Branch: `feat/EPMCDMETST-82046-product-search`, stacked on `feat/EPMCDMETST-82044-sorting` (`ace3363`). Date of the runs: 2026-12-23.
+
+## Files
+
+| File | Change |
+|---|---|
+| `src/lib/util/search.ts` | Added. `SEARCH_QUERY_MAX_LENGTH`, `normalizeQuery`. |
+| `src/lib/data/products.ts` | Modified. `listProducts` gets an optional `cacheMode`. |
+| `src/modules/layout/components/search-box/index.tsx` | Added. Client search form. |
+| `src/modules/layout/templates/nav/index.tsx` | Modified. Search row under the header. |
+| `src/modules/search/templates/index.tsx`, `search-results.tsx`, `search-results-view.tsx` | Added. |
+| `src/app/[countryCode]/(main)/search/page.tsx` | Added. The route. |
+| `src/lib/util/__tests__/search.test.ts`, `src/modules/layout/components/search-box/__tests__/search-box.test.tsx`, `src/modules/search/templates/__tests__/search-template.test.tsx` | Added. |
+| `src/lib/data/__tests__/products.test.ts` | Modified. `cacheMode` and `q` tests appended. |
+| `e2e/search.spec.ts` | Added. 11 Playwright tests. |
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | 19 errors, identical set to the baseline |
+| `yarn test` | 11 files, 197 tests passed |
+| Playwright | 9 passed and 2 failed on the first full run; the 2 were fixed in the spec and passed on their own. The full suite was not re-run. |
+| `next build` | Not run |
+
+## How it was made
+
+`codemie-claude -p ... --allowedTools Read Write Edit --permission-mode acceptEdits` from the repository root, with an instruction file (`.codemie/pr4-claude-prompt.md`, not committed). It reported 13 files created or edited, and ran no commands. It reported four guesses or contradictions: it mocked `search-results` for the whole template test file and loaded the real one with `vi.importActual`; it could only confirm that an input component exists in `@medusajs/ui`, not read its export line; it passed `data-testid` to `InteractiveLink`, whose props type does not list it; and the page-3 click in the paging test needs at least 25 matches. All of these compiled and passed. I read back `search.ts`, the search box, `search-results.tsx`, `search-results-view.tsx`, the search template, the route and the `products.ts` and nav diffs. I did not read the test files line by line. The unit tests, `tsc`, the browser runs and the one spec fix were done directly.
+
+## Risks and open items
+
+- E2E for search (82051) was on hold until OQ-F; it was built on the A4 default.
+- `%` and `_` are not escaped, by design. The README must say so.
+- The nav input is not pre-filled from the URL.
+- No `next build` run, so the production build behaviour of `cacheMode: "no-store"` together with the cache tags is not confirmed. In development no warning appeared.
+- The nav now carries an extra row on every page that uses it. I checked four pages at two widths only.
